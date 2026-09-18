@@ -28,6 +28,10 @@ export class ResumeService {
     return this.resumeRepository.save(resume);
   }
 
+  async findAll(): Promise<Resume[]> {
+    return this.resumeRepository.find({ order: { createdAt: 'DESC' } });
+  }
+
   async findOne(id: string): Promise<Resume | null> {
     return this.resumeRepository.findOne({ where: { id } });
   }

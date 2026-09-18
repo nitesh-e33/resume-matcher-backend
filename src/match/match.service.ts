@@ -49,13 +49,17 @@ export class MatchService {
     return this.matchResultRepository.save(matchResult);
   }
 
+  async findAll(): Promise<MatchResult[]> {
+    return this.matchResultRepository.find({
+      relations: { resume: true, jobDescription: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
   async findOne(id: string): Promise<MatchResult | null> {
     return this.matchResultRepository.findOne({
       where: { id },
-      relations: {
-        resume: true,
-        jobDescription: true,
-      },
+      relations: { resume: true, jobDescription: true },
     });
   }
 }

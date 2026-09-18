@@ -1,14 +1,17 @@
 import {
   Controller,
   Post,
+  Get,
+  Param,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ResumeService } from './resume.service';
 import { ResumeResponseDto } from './dto/resume-response.dto';
-import type { UploadedFileType } from '../common/interfaces/uploaded-file.interface';
+import { UploadedFileType } from '../common/interfaces/uploaded-file.interface';
 
 @Controller('resumes')
 export class ResumeController {
@@ -36,6 +39,27 @@ export class ResumeController {
       resume.id,
       resume.originalFilename,
       extractedText,
+    );
+  }
+
+  @Get()
+  async findAll(): Promise<ResumeResponseDto[]> {
+    const resumes = await this.resumeService.findAll();
+    return resumes.map(
+      (r) => new ResumeResponseDto(r.id, r.originalFilename, r.extractedText),
+    );
+  }
+
+  @Get(':id')
+  async findOne(@Param('id') id: string): Promise<ResumeResponseDto> {
+    const resume = await this.resumeService.findOne(id);
+    if (!resume) {
+      throw new NotFoundException('Resume not found');
+    }
+    return new ResumeResponseDto(
+      resume.id,
+      resume.originalFilename,
+      resume.extractedText,
     );
   }
 }

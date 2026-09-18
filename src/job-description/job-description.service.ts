@@ -16,6 +16,12 @@ export class JobDescriptionService {
     return this.jobDescriptionRepository.save(jobDescription);
   }
 
+  async findAll(): Promise<JobDescription[]> {
+    return this.jobDescriptionRepository.find({
+      order: { createdAt: 'DESC' },
+    });
+  }
+
   async findOne(id: string): Promise<JobDescription | null> {
     return this.jobDescriptionRepository.findOne({ where: { id } });
   }
