@@ -7,6 +7,9 @@ import {
   UploadedFile,
   BadRequestException,
   NotFoundException,
+  Delete,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ResumeService } from './resume.service';
@@ -61,5 +64,11 @@ export class ResumeController {
       resume.originalFilename,
       resume.extractedText,
     );
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param('id') id: string): Promise<void> {
+    await this.resumeService.remove(id);
   }
 }

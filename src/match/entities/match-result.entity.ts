@@ -13,10 +13,10 @@ export class MatchResult {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => Resume)
+  @ManyToOne(() => Resume, { onDelete: 'CASCADE' })
   resume: Resume;
 
-  @ManyToOne(() => JobDescription)
+  @ManyToOne(() => JobDescription, { onDelete: 'CASCADE' })
   jobDescription: JobDescription;
 
   @Column('float')

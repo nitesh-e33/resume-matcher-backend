@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PDFParse } from 'pdf-parse';
@@ -34,5 +34,13 @@ export class ResumeService {
 
   async findOne(id: string): Promise<Resume | null> {
     return this.resumeRepository.findOne({ where: { id } });
+  }
+
+  async remove(id: string): Promise<void> {
+    const resume = await this.findOne(id);
+    if (!resume) {
+      throw new NotFoundException('Resume not found');
+    }
+    await this.resumeRepository.remove(resume);
   }
 }

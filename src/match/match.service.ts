@@ -62,4 +62,14 @@ export class MatchService {
       relations: { resume: true, jobDescription: true },
     });
   }
+
+  async remove(id: string): Promise<void> {
+    const matchResult = await this.matchResultRepository.findOne({
+      where: { id },
+    });
+    if (!matchResult) {
+      throw new NotFoundException('Match result not found');
+    }
+    await this.matchResultRepository.remove(matchResult);
+  }
 }

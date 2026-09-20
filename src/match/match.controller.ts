@@ -5,6 +5,9 @@ import {
   Param,
   Body,
   NotFoundException,
+  Delete,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { MatchService } from './match.service';
 import { CreateMatchDto } from './dto/create-match.dto';
@@ -48,5 +51,11 @@ export class MatchController {
       result.resume,
       result.jobDescription,
     );
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param('id') id: string): Promise<void> {
+    await this.matchService.remove(id);
   }
 }
