@@ -5,6 +5,7 @@ import { JobDescriptionModule } from './job-description/job-description.module';
 import { ResumeModule } from './resume/resume.module';
 import { MatchModule } from './match/match.module';
 import { AiModule } from './ai/ai.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { AiModule } from './ai/ai.module';
     ResumeModule,
     MatchModule,
     AiModule,
+    DashboardModule,
   ],
 })
 export class AppModule {}
