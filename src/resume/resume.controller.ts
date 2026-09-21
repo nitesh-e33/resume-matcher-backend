@@ -3,15 +3,14 @@ import {
   Post,
   Get,
   Param,
+  Res,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
   NotFoundException,
-  Delete,
-  HttpCode,
-  HttpStatus,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { ResumeService } from './resume.service';
 import { ResumeResponseDto } from './dto/resume-response.dto';
 import { UploadedFileType } from '../common/interfaces/uploaded-file.interface';
@@ -33,9 +32,14 @@ export class ResumeController {
     }
 
     const extractedText = await this.resumeService.extractText(file.buffer);
+    const savedFilename = this.resumeService.saveFile(
+      file.buffer,
+      file.originalname,
+    );
     const resume = await this.resumeService.create(
       file.originalname,
       extractedText,
+      savedFilename,
     );
 
     return new ResumeResponseDto(
@@ -66,9 +70,18 @@ export class ResumeController {
     );
   }
 
-  @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id') id: string): Promise<void> {
-    await this.resumeService.remove(id);
+  @Get(':id/file')
+  async getFile(@Param('id') id: string, @Res() res: Response): Promise<void> {
+    const resume = await this.resumeService.findOne(id);
+    if (!resume) {
+      throw new NotFoundException('Resume not found');
+    }
+    const filePath = this.resumeService.getFilePath(resume.filePath);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${resume.originalFilename}"`,
+    );
+    res.sendFile(filePath);
   }
 }

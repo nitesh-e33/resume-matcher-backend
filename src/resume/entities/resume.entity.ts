@@ -16,6 +16,9 @@ export class Resume {
   @Column('text')
   extractedText: string;
 
+  @Column()
+  filePath: string;
+
   @CreateDateColumn()
   createdAt: Date;
 }
