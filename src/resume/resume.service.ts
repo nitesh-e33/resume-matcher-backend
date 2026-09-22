@@ -1,6 +1,6 @@
 import { Injectable, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { PDFParse } from 'pdf-parse';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -92,5 +92,12 @@ export class ResumeService {
       fs.unlinkSync(fullPath);
     }
     await this.resumeRepository.remove(resume);
+  }
+
+  async findByIds(ids: string[]): Promise<Resume[]> {
+    return this.resumeRepository.find({
+      where: { id: In(ids) },
+      relations: { uploadedBy: true },
+    });
   }
 }

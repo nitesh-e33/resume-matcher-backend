@@ -2,30 +2,53 @@ import {
   Controller,
   Post,
   Get,
+  Delete,
   Param,
   Body,
   NotFoundException,
-  Delete,
-  HttpCode,
-  HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import { MatchService } from './match.service';
-import { CreateMatchDto } from './dto/create-match.dto';
+import { CreateCandidateMatchDto } from './dto/create-candidate-match.dto';
+import { CreateBulkMatchDto } from './dto/create-bulk-match.dto';
 import { MatchResponseDto } from './dto/match-response.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtPayload } from '../auth/strategies/jwt.strategy';
+import { UserRole } from '../user/entities/user.entity';
 
 @Controller('match')
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class MatchController {
   constructor(private readonly matchService: MatchService) {}
 
+  // Candidate self-match
   @Post()
-  async create(@Body() dto: CreateMatchDto): Promise<MatchResponseDto> {
-    const result = await this.matchService.create(dto);
+  @Roles(UserRole.CANDIDATE)
+  async create(
+    @Body() dto: CreateCandidateMatchDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<MatchResponseDto> {
+    const result = await this.matchService.createCandidateMatch(dto, user.sub);
     return new MatchResponseDto(result.id, result.score, result.reasoning);
   }
 
+  // Recruiter bulk-match
+  @Post('bulk')
+  @Roles(UserRole.RECRUITER)
+  async createBulk(
+    @Body() dto: CreateBulkMatchDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<MatchResponseDto[]> {
+    const results = await this.matchService.createBulkMatch(dto, user.sub);
+    return results.map((r) => new MatchResponseDto(r.id, r.score, r.reasoning));
+  }
+
   @Get()
-  async findAll(): Promise<MatchResponseDto[]> {
-    const results = await this.matchService.findAll();
+  async findAll(@CurrentUser() user: JwtPayload): Promise<MatchResponseDto[]> {
+    const results = await this.matchService.findAllForUser(user.sub, user.role);
     return results.map(
       (r) =>
         new MatchResponseDto(
@@ -54,8 +77,10 @@ export class MatchController {
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id') id: string): Promise<void> {
-    await this.matchService.remove(id);
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<void> {
+    await this.matchService.remove(id, user.sub, user.role);
   }
 }
