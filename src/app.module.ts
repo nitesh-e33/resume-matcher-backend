@@ -6,6 +6,8 @@ import { ResumeModule } from './resume/resume.module';
 import { MatchModule } from './match/match.module';
 import { AiModule } from './ai/ai.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { UserModule } from './user/user.module';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   imports: [
@@ -26,6 +28,8 @@ import { DashboardModule } from './dashboard/dashboard.module';
     MatchModule,
     AiModule,
     DashboardModule,
+    UserModule,
+    AuthModule,
   ],
 })
 export class AppModule {}
