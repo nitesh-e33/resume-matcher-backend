@@ -68,9 +68,12 @@ export class ResumeController {
 
   // Candidate: sirf apne uploaded resumes
   @Get()
-  @Roles(UserRole.CANDIDATE)
   async findAll(@CurrentUser() user: JwtPayload): Promise<ResumeResponseDto[]> {
-    const resumes = await this.resumeService.findAllByUploader(user.sub);
+    const resumes =
+      user.role === UserRole.CANDIDATE
+        ? await this.resumeService.findAllByUploader(user.sub)
+        : await this.resumeService.findAll();
+
     return resumes.map(
       (r) =>
         new ResumeResponseDto(
