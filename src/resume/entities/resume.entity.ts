@@ -8,6 +8,11 @@ import {
 } from 'typeorm';
 import { User } from '../../user/entities/user.entity';
 
+export enum ResumeSource {
+  CANDIDATE_SELF = 'candidate_self',
+  RECRUITER_SOURCED = 'recruiter_sourced',
+}
+
 @Entity()
 export class Resume {
   @PrimaryGeneratedColumn('uuid')
@@ -23,7 +28,14 @@ export class Resume {
   filePath: string;
 
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
-  candidate: User;
+  uploadedBy: User;
+
+  @Column({
+    type: 'enum',
+    enum: ResumeSource,
+    default: ResumeSource.CANDIDATE_SELF,
+  })
+  source: ResumeSource;
 
   @CreateDateColumn()
   createdAt: Date;
