@@ -1,9 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JobDescription } from './entities/job-description.entity';
 import { CreateJobDescriptionDto } from './dto/create-job-description.dto';
 import { UpdateJobDescriptionDto } from './dto/update-job-description.dto';
+import { User } from '../user/entities/user.entity';
 
 @Injectable()
 export class JobDescriptionService {
@@ -12,37 +17,65 @@ export class JobDescriptionService {
     private jobDescriptionRepository: Repository<JobDescription>,
   ) {}
 
-  async create(dto: CreateJobDescriptionDto): Promise<JobDescription> {
-    const jobDescription = this.jobDescriptionRepository.create(dto);
+  async create(
+    dto: CreateJobDescriptionDto,
+    recruiterId: string,
+  ): Promise<JobDescription> {
+    const jobDescription = this.jobDescriptionRepository.create({
+      ...dto,
+      companyName: dto.companyName ?? null,
+      recruiter: { id: recruiterId } as User,
+    });
     return this.jobDescriptionRepository.save(jobDescription);
   }
 
-  async findAll(): Promise<JobDescription[]> {
+  // Recruiter: apne hi JDs
+  async findAllByRecruiter(recruiterId: string): Promise<JobDescription[]> {
     return this.jobDescriptionRepository.find({
+      where: { recruiter: { id: recruiterId } },
+      relations: { recruiter: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  // Candidate: saare JDs (browse karne ke liye)
+  async findAllPublic(): Promise<JobDescription[]> {
+    return this.jobDescriptionRepository.find({
+      relations: { recruiter: true },
       order: { createdAt: 'DESC' },
     });
   }
 
   async findOne(id: string): Promise<JobDescription | null> {
-    return this.jobDescriptionRepository.findOne({ where: { id } });
+    return this.jobDescriptionRepository.findOne({
+      where: { id },
+      relations: { recruiter: true },
+    });
   }
 
   async update(
     id: string,
     dto: UpdateJobDescriptionDto,
+    recruiterId: string,
   ): Promise<JobDescription> {
     const jobDescription = await this.findOne(id);
     if (!jobDescription) {
       throw new NotFoundException('Job description not found');
     }
+    if (jobDescription.recruiter.id !== recruiterId) {
+      throw new ForbiddenException('You do not own this job description');
+    }
     Object.assign(jobDescription, dto);
     return this.jobDescriptionRepository.save(jobDescription);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, recruiterId: string): Promise<void> {
     const jobDescription = await this.findOne(id);
     if (!jobDescription) {
       throw new NotFoundException('Job description not found');
+    }
+    if (jobDescription.recruiter.id !== recruiterId) {
+      throw new ForbiddenException('You do not own this job description');
     }
     await this.jobDescriptionRepository.remove(jobDescription);
   }

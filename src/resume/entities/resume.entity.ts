@@ -3,7 +3,10 @@ import {
   Column,
   PrimaryGeneratedColumn,
   CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
 } from 'typeorm';
+import { User } from '../../user/entities/user.entity';
 
 @Entity()
 export class Resume {
@@ -19,6 +22,12 @@ export class Resume {
   @Column()
   filePath: string;
 
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  candidate: User;
+
   @CreateDateColumn()
   createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
 }

@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, MinLength } from 'class-validator';
+import { IsString, IsNotEmpty, MinLength, IsOptional } from 'class-validator';
 
 export class CreateJobDescriptionDto {
   @IsString()
@@ -9,4 +9,8 @@ export class CreateJobDescriptionDto {
   @IsNotEmpty()
   @MinLength(20, { message: 'Job description must be at least 20 characters' })
   rawText: string;
+
+  @IsOptional()
+  @IsString()
+  companyName?: string;
 }
