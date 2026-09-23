@@ -8,6 +8,7 @@ import { AiModule } from './ai/ai.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { UserModule } from './user/user.module';
 import { AuthModule } from './auth/auth.module';
+import { ApplicationModule } from './application/application.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { AuthModule } from './auth/auth.module';
     DashboardModule,
     UserModule,
     AuthModule,
+    ApplicationModule,
   ],
 })
 export class AppModule {}
