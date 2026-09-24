@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import Groq from 'groq-sdk';
 
 interface MatchResult {
   score: number;
@@ -10,10 +10,10 @@ interface MatchResult {
 
 @Injectable()
 export class AiService {
-  private genAI: GoogleGenerativeAI;
+  private groq: Groq;
 
   constructor() {
-    this.genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY ?? '');
+    this.groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
   }
 
   async matchResumeToJD(
@@ -38,13 +38,14 @@ ${resumeText}
 `;
 
     return this.callWithRetry<MatchResult>(async () => {
-      const model = this.genAI.getGenerativeModel({
-        model: 'gemini-flash-latest',
+      const completion = await this.groq.chat.completions.create({
+        model: 'openai/gpt-oss-120b',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: 'json_object' }, // Groq structured JSON support karta hai
       });
-      const result = await model.generateContent(prompt);
-      const rawOutput = result.response.text();
-      const cleaned = rawOutput.replace(/```json|```/g, '').trim();
-      return JSON.parse(cleaned) as MatchResult;
+
+      const rawOutput = completion.choices[0]?.message?.content ?? '';
+      return JSON.parse(rawOutput) as MatchResult;
     });
   }
 
@@ -70,3 +71,54 @@ ${resumeText}
     throw new Error('Retry failed');
   }
 }
+
+// import { Injectable } from '@nestjs/common';
+// import { GoogleGenerativeAI } from '@google/generative-ai';
+
+// interface MatchResult {
+//   score: number;
+//   strengths: string[];
+//   gaps: string[];
+//   summary: string;
+// }
+
+// @Injectable()
+// export class AiService {
+//   private genAI: GoogleGenerativeAI;
+
+//   constructor() {
+//     this.genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY ?? '');
+//   }
+
+//   async matchResumeToJD(
+//     resumeText: string,
+//     jobDescriptionText: string,
+//   ): Promise<MatchResult> {
+//     const prompt = `
+// You are a resume matching assistant. Compare the resume against the job description.
+// Return ONLY valid JSON, no extra text, no markdown formatting, in this exact format:
+// {
+//   "score": <number 0-100>,
+//   "strengths": ["...", "..."],
+//   "gaps": ["...", "..."],
+//   "summary": "one line verdict"
+// }
+
+// Job Description:
+// ${jobDescriptionText}
+
+// Resume:
+// ${resumeText}
+// `;
+
+//     return this.callWithRetry<MatchResult>(async () => {
+//       const model = this.genAI.getGenerativeModel({
+//         model: 'gemini-flash-latest',
+//       });
+//       const result = await model.generateContent(prompt);
+//       const rawOutput = result.response.text();
+//       const cleaned = rawOutput.replace(/```json|```/g, '').trim();
+//       return JSON.parse(cleaned) as MatchResult;
+//     });
+//   }
+// }
