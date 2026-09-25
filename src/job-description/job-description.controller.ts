@@ -21,6 +21,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserRole } from '../user/entities/user.entity';
+import { GenerateJobDescriptionDto } from './dto/generate-job-description.dto';
 
 @Controller('job-descriptions')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -115,5 +116,13 @@ export class JobDescriptionController {
     @CurrentUser() user: JwtPayload,
   ): Promise<void> {
     await this.jobDescriptionService.remove(id, user.sub);
+  }
+
+  @Post('generate')
+  @Roles(UserRole.RECRUITER)
+  async generate(
+    @Body() dto: GenerateJobDescriptionDto,
+  ): Promise<{ generatedText: string }> {
+    return this.jobDescriptionService.generateDescription(dto);
   }
 }

@@ -114,6 +114,39 @@ ${resumeText}
       return JSON.parse(rawOutput) as ResumeSuggestions;
     });
   }
+
+  async generateJobDescription(
+    title: string,
+    keySkills: string,
+    experienceLevel?: string,
+  ): Promise<string> {
+    const prompt = `
+You are an expert recruiter writing a professional job description.
+Write a complete, well-structured job description based on the details below.
+
+Job Title: ${title}
+Key Skills/Requirements: ${keySkills}
+${experienceLevel ? `Experience Level: ${experienceLevel}` : ''}
+
+Include these sections naturally in the text:
+- A brief role overview (2-3 sentences)
+- Key responsibilities (bullet points)
+- Required skills and qualifications (bullet points)
+- Nice-to-have skills if relevant
+
+Write it as plain text (no markdown symbols like # or **), ready to be used directly as a job posting.
+Keep it professional, clear, and around 200-300 words.
+`;
+
+    return this.callWithRetry<string>(async () => {
+      const completion = await this.groq.chat.completions.create({
+        model: 'openai/gpt-oss-120b',
+        messages: [{ role: 'user', content: prompt }],
+      });
+
+      return completion.choices[0]?.message?.content ?? '';
+    });
+  }
 }
 
 // import { Injectable } from '@nestjs/common';

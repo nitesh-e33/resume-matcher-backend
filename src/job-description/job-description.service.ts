@@ -9,12 +9,15 @@ import { JobDescription } from './entities/job-description.entity';
 import { CreateJobDescriptionDto } from './dto/create-job-description.dto';
 import { UpdateJobDescriptionDto } from './dto/update-job-description.dto';
 import { User } from '../user/entities/user.entity';
+import { GenerateJobDescriptionDto } from './dto/generate-job-description.dto';
+import { AiService } from '../ai/ai.service';
 
 @Injectable()
 export class JobDescriptionService {
   constructor(
     @InjectRepository(JobDescription)
     private jobDescriptionRepository: Repository<JobDescription>,
+    private aiService: AiService,
   ) {}
 
   async create(
@@ -78,5 +81,16 @@ export class JobDescriptionService {
       throw new ForbiddenException('You do not own this job description');
     }
     await this.jobDescriptionRepository.remove(jobDescription);
+  }
+
+  async generateDescription(
+    dto: GenerateJobDescriptionDto,
+  ): Promise<{ generatedText: string }> {
+    const generatedText = await this.aiService.generateJobDescription(
+      dto.title,
+      dto.keySkills,
+      dto.experienceLevel,
+    );
+    return { generatedText };
   }
 }
