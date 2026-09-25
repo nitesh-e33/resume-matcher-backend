@@ -14,6 +14,7 @@ import { AiService } from '../ai/ai.service';
 import { CreateCandidateMatchDto } from './dto/create-candidate-match.dto';
 import { CreateBulkMatchDto } from './dto/create-bulk-match.dto';
 import { UserRole } from '../user/entities/user.entity';
+import { CreateSuggestionsDto } from './dto/create-suggestions.dto';
 
 @Injectable()
 export class MatchService {
@@ -140,5 +141,27 @@ export class MatchService {
       throw new ForbiddenException('You do not own this match result');
     }
     await this.matchResultRepository.remove(match);
+  }
+
+  async getResumeSuggestions(dto: CreateSuggestionsDto, candidateId: string) {
+    const resume = await this.resumeService.findOne(dto.resumeId);
+    if (!resume) {
+      throw new NotFoundException('Resume not found');
+    }
+    if (resume.uploadedBy.id !== candidateId) {
+      throw new ForbiddenException('You do not own this resume');
+    }
+
+    const jobDescription = await this.jobDescriptionService.findOne(
+      dto.jobDescriptionId,
+    );
+    if (!jobDescription) {
+      throw new NotFoundException('Job description not found');
+    }
+
+    return this.aiService.generateResumeSuggestions(
+      resume.extractedText,
+      jobDescription.rawText,
+    );
   }
 }

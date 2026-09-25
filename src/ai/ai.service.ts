@@ -8,6 +8,12 @@ interface MatchResult {
   summary: string;
 }
 
+export interface ResumeSuggestions {
+  missingKeywords: string[];
+  improvementTips: string[];
+  overallAdvice: string;
+}
+
 @Injectable()
 export class AiService {
   private groq: Groq;
@@ -69,6 +75,44 @@ ${resumeText}
       }
     }
     throw new Error('Retry failed');
+  }
+
+  async generateResumeSuggestions(
+    resumeText: string,
+    jobDescriptionText: string,
+  ): Promise<ResumeSuggestions> {
+    const prompt = `
+You are a career coach helping a candidate improve their resume for a specific job.
+Compare the resume against the job description and give constructive, actionable feedback.
+Return ONLY valid JSON, no extra text, in this exact format:
+{
+  "missingKeywords": ["...", "..."],
+  "improvementTips": ["...", "..."],
+  "overallAdvice": "2-3 sentence summary of what to prioritize"
+}
+
+Guidelines:
+- missingKeywords: important skills/terms from the JD not found in the resume
+- improvementTips: specific, actionable suggestions (e.g. "Quantify your impact in the X project", "Add a section for Y skill")
+- Keep it constructive and specific, not generic
+
+Job Description:
+${jobDescriptionText}
+
+Resume:
+${resumeText}
+`;
+
+    return this.callWithRetry<ResumeSuggestions>(async () => {
+      const completion = await this.groq.chat.completions.create({
+        model: 'openai/gpt-oss-120b',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: 'json_object' },
+      });
+
+      const rawOutput = completion.choices[0]?.message?.content ?? '';
+      return JSON.parse(rawOutput) as ResumeSuggestions;
+    });
   }
 }
 

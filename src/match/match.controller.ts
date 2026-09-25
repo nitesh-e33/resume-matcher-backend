@@ -18,6 +18,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserRole } from '../user/entities/user.entity';
+import { CreateSuggestionsDto } from './dto/create-suggestions.dto';
 
 @Controller('match')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -82,5 +83,14 @@ export class MatchController {
     @CurrentUser() user: JwtPayload,
   ): Promise<void> {
     await this.matchService.remove(id, user.sub, user.role);
+  }
+
+  @Post('suggestions')
+  @Roles(UserRole.CANDIDATE)
+  async getSuggestions(
+    @Body() dto: CreateSuggestionsDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.matchService.getResumeSuggestions(dto, user.sub);
   }
 }
