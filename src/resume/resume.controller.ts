@@ -13,6 +13,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Body,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -25,6 +26,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserRole } from '../user/entities/user.entity';
+import { AskResumeDto } from './dto/ask-resume.dto';
 
 @Controller('resumes')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -138,5 +140,14 @@ export class ResumeController {
     @CurrentUser() user: JwtPayload,
   ): Promise<void> {
     await this.resumeService.remove(id, user.sub);
+  }
+
+  @Post(':id/ask')
+  async askQuestion(
+    @Param('id') id: string,
+    @Body() dto: AskResumeDto,
+  ): Promise<{ answer: string }> {
+    const answer = await this.resumeService.askQuestion(id, dto.question);
+    return { answer };
   }
 }

@@ -147,6 +147,29 @@ Keep it professional, clear, and around 200-300 words.
       return completion.choices[0]?.message?.content ?? '';
     });
   }
+
+  async askAboutResume(resumeText: string, question: string): Promise<string> {
+    const prompt = `
+You are an assistant helping a recruiter understand a candidate's resume.
+Answer the question using ONLY the information present in the resume text below.
+If the answer is not clearly present in the resume, say so honestly — do not guess or make up information.
+Keep the answer concise (2-4 sentences).
+
+Resume:
+${resumeText}
+
+Question: ${question}
+`;
+
+    return this.callWithRetry<string>(async () => {
+      const completion = await this.groq.chat.completions.create({
+        model: 'openai/gpt-oss-120b',
+        messages: [{ role: 'user', content: prompt }],
+      });
+
+      return completion.choices[0]?.message?.content ?? '';
+    });
+  }
 }
 
 // import { Injectable } from '@nestjs/common';
