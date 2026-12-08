@@ -1,9 +1,22 @@
-import { IsUUID, IsNotEmpty, IsString, MinLength } from 'class-validator';
+import {
+  IsUUID,
+  IsNotEmpty,
+  IsString,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 
 export class EvaluateInterviewDto {
+  @ValidateIf((o: EvaluateInterviewDto) => !o.jobDescriptionText)
   @IsUUID()
   @IsNotEmpty()
-  jobDescriptionId: string;
+  jobDescriptionId?: string;
+
+  @ValidateIf((o: EvaluateInterviewDto) => !o.jobDescriptionId)
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(20)
+  jobDescriptionText?: string;
 
   @IsString()
   @IsNotEmpty()

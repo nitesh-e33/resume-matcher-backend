@@ -10,6 +10,7 @@ import { UserModule } from './user/user.module';
 import { AuthModule } from './auth/auth.module';
 import { ApplicationModule } from './application/application.module';
 import { NotificationModule } from './notification/notification.module';
+import { ExternalJobsModule } from './external-jobs/external-jobs.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { NotificationModule } from './notification/notification.module';
     AuthModule,
     ApplicationModule,
     NotificationModule,
+    ExternalJobsModule,
   ],
 })
 export class AppModule {}

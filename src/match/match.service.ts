@@ -17,6 +17,7 @@ import { UserRole } from '../user/entities/user.entity';
 import { CreateSuggestionsDto } from './dto/create-suggestions.dto';
 import { CreateCoverLetterDto } from './dto/create-cover-letter.dto';
 import { EvaluateInterviewDto } from './dto/evaluate-interview.dto';
+import { CreateExternalMatchDto } from './dto/create-external-match.dto';
 
 @Injectable()
 export class MatchService {
@@ -28,11 +29,10 @@ export class MatchService {
     private aiService: AiService,
   ) {}
 
-  private async loadCandidateResumeAndJD(
+  private async loadOwnedResume(
     resumeId: string,
-    jobDescriptionId: string,
     candidateId: string,
-  ): Promise<{ resume: Resume; jobDescription: JobDescription }> {
+  ): Promise<Resume> {
     const resume = await this.resumeService.findOne(resumeId);
     if (!resume) {
       throw new NotFoundException('Resume not found');
@@ -40,14 +40,25 @@ export class MatchService {
     if (resume.uploadedBy.id !== candidateId) {
       throw new ForbiddenException('You do not own this resume');
     }
+    return resume;
+  }
 
+  private async resolveJobText(
+    jobDescriptionId?: string,
+    jobDescriptionText?: string,
+  ): Promise<string> {
+    if (jobDescriptionText?.trim()) {
+      return jobDescriptionText;
+    }
+    if (!jobDescriptionId) {
+      throw new NotFoundException('Job description not found');
+    }
     const jobDescription =
       await this.jobDescriptionService.findOne(jobDescriptionId);
     if (!jobDescription) {
       throw new NotFoundException('Job description not found');
     }
-
-    return { resume, jobDescription };
+    return jobDescription.rawText;
   }
 
   // Candidate: apna resume vs koi bhi JD
@@ -55,12 +66,36 @@ export class MatchService {
     dto: CreateCandidateMatchDto,
     candidateId: string,
   ): Promise<MatchResult> {
-    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
-      dto.resumeId,
+    const resume = await this.loadOwnedResume(dto.resumeId, candidateId);
+    const jobDescription = await this.jobDescriptionService.findOne(
       dto.jobDescriptionId,
-      candidateId,
     );
+    if (!jobDescription) {
+      throw new NotFoundException('Job description not found');
+    }
     return this.runMatch(resume, jobDescription);
+  }
+
+  // Candidate: apna resume vs live external job (LinkedIn / Indeed / Remotive)
+  async createExternalMatch(
+    dto: CreateExternalMatchDto,
+    candidateId: string,
+  ) {
+    const resume = await this.loadOwnedResume(dto.resumeId, candidateId);
+    const aiResult = await this.aiService.matchResumeToJD(
+      resume.extractedText,
+      dto.jobDescriptionText,
+    );
+    return {
+      id: `external-${Date.now()}`,
+      score: aiResult.score,
+      strengths: aiResult.strengths,
+      gaps: aiResult.gaps,
+      summary: aiResult.summary,
+      resumeId: resume.id,
+      resumeFilename: resume.originalFilename,
+      jobDescriptionTitle: dto.jobTitle ?? 'External Job',
+    };
   }
 
   // Recruiter: apni JD vs SAARE resumes (bulk, ranked)
@@ -157,41 +192,38 @@ export class MatchService {
   }
 
   async getResumeSuggestions(dto: CreateSuggestionsDto, candidateId: string) {
-    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
-      dto.resumeId,
+    const resume = await this.loadOwnedResume(dto.resumeId, candidateId);
+    const jdText = await this.resolveJobText(
       dto.jobDescriptionId,
-      candidateId,
+      dto.jobDescriptionText,
     );
     return this.aiService.generateResumeSuggestions(
       resume.extractedText,
-      jobDescription.rawText,
+      jdText,
     );
   }
 
   async generateCoverLetter(dto: CreateCoverLetterDto, candidateId: string) {
-    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
-      dto.resumeId,
+    const resume = await this.loadOwnedResume(dto.resumeId, candidateId);
+    const jdText = await this.resolveJobText(
       dto.jobDescriptionId,
-      candidateId,
+      dto.jobDescriptionText,
     );
     return this.aiService.generateCoverLetter(
       resume.extractedText,
-      jobDescription.rawText,
+      jdText,
       resume.uploadedBy?.fullName,
       dto.tone,
     );
   }
 
   async rewriteBullets(dto: CreateSuggestionsDto, candidateId: string) {
-    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
-      dto.resumeId,
+    const resume = await this.loadOwnedResume(dto.resumeId, candidateId);
+    const jdText = await this.resolveJobText(
       dto.jobDescriptionId,
-      candidateId,
+      dto.jobDescriptionText,
     );
-    return this.aiService.rewriteResumeBullets(
-      resume.extractedText,
-      jobDescription.rawText,
-    );
+    return this.aiService.rewriteResumeBullets(resume.extractedText, jdText);
   }
 
   async generateInterviewPrep(
@@ -200,20 +232,20 @@ export class MatchService {
     role: UserRole,
   ) {
     if (role === UserRole.CANDIDATE) {
-      const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
-        dto.resumeId,
+      const resume = await this.loadOwnedResume(dto.resumeId, userId);
+      const jdText = await this.resolveJobText(
         dto.jobDescriptionId,
-        userId,
+        dto.jobDescriptionText,
       );
-      return this.aiService.generateInterviewPrep(
-        resume.extractedText,
-        jobDescription.rawText,
-      );
+      return this.aiService.generateInterviewPrep(resume.extractedText, jdText);
     }
 
     const resume = await this.resumeService.findOne(dto.resumeId);
     if (!resume) {
       throw new NotFoundException('Resume not found');
+    }
+    if (!dto.jobDescriptionId) {
+      throw new NotFoundException('Job description not found');
     }
     const jobDescription = await this.jobDescriptionService.findOne(
       dto.jobDescriptionId,
@@ -231,16 +263,14 @@ export class MatchService {
   }
 
   async evaluateInterviewAnswer(dto: EvaluateInterviewDto) {
-    const jobDescription = await this.jobDescriptionService.findOne(
+    const jdText = await this.resolveJobText(
       dto.jobDescriptionId,
+      dto.jobDescriptionText,
     );
-    if (!jobDescription) {
-      throw new NotFoundException('Job description not found');
-    }
     return this.aiService.evaluateInterviewAnswer(
       dto.question,
       dto.answer,
-      jobDescription.rawText,
+      jdText,
     );
   }
 }

@@ -21,6 +21,7 @@ import { UserRole } from '../user/entities/user.entity';
 import { CreateSuggestionsDto } from './dto/create-suggestions.dto';
 import { CreateCoverLetterDto } from './dto/create-cover-letter.dto';
 import { EvaluateInterviewDto } from './dto/evaluate-interview.dto';
+import { CreateExternalMatchDto } from './dto/create-external-match.dto';
 
 @Controller('match')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -36,6 +37,16 @@ export class MatchController {
   ): Promise<MatchResponseDto> {
     const result = await this.matchService.createCandidateMatch(dto, user.sub);
     return new MatchResponseDto(result.id, result.score, result.reasoning);
+  }
+
+  // Candidate match vs external live job (LinkedIn / Indeed / Remotive)
+  @Post('external')
+  @Roles(UserRole.CANDIDATE)
+  async createExternal(
+    @Body() dto: CreateExternalMatchDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.matchService.createExternalMatch(dto, user.sub);
   }
 
   // Recruiter bulk-match
