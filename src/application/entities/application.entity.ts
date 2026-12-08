@@ -45,6 +45,9 @@ export class Application {
   })
   status: ApplicationStatus;
 
+  @Column({ type: 'text', nullable: true })
+  recruiterNotes: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

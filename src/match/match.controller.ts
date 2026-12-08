@@ -19,6 +19,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserRole } from '../user/entities/user.entity';
 import { CreateSuggestionsDto } from './dto/create-suggestions.dto';
+import { CreateCoverLetterDto } from './dto/create-cover-letter.dto';
+import { EvaluateInterviewDto } from './dto/evaluate-interview.dto';
 
 @Controller('match')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -92,5 +94,37 @@ export class MatchController {
     @CurrentUser() user: JwtPayload,
   ) {
     return this.matchService.getResumeSuggestions(dto, user.sub);
+  }
+
+  @Post('cover-letter')
+  @Roles(UserRole.CANDIDATE)
+  async generateCoverLetter(
+    @Body() dto: CreateCoverLetterDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.matchService.generateCoverLetter(dto, user.sub);
+  }
+
+  @Post('rewrite-bullets')
+  @Roles(UserRole.CANDIDATE)
+  async rewriteBullets(
+    @Body() dto: CreateSuggestionsDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.matchService.rewriteBullets(dto, user.sub);
+  }
+
+  @Post('interview-prep')
+  async generateInterviewPrep(
+    @Body() dto: CreateSuggestionsDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.matchService.generateInterviewPrep(dto, user.sub, user.role);
+  }
+
+  @Post('interview-evaluate')
+  @Roles(UserRole.CANDIDATE)
+  async evaluateInterviewAnswer(@Body() dto: EvaluateInterviewDto) {
+    return this.matchService.evaluateInterviewAnswer(dto);
   }
 }

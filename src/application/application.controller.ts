@@ -3,15 +3,19 @@ import {
   Post,
   Get,
   Patch,
+  Delete,
   Param,
   Body,
   Query,
   UseGuards,
   ForbiddenException,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ApplicationService } from './application.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto';
+import { UpdateApplicationNotesDto } from './dto/update-application-notes.dto';
 import { ApplicationResponseDto } from './dto/application-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -62,6 +66,8 @@ export class ApplicationController {
       );
     }
 
+    const isRecruiter = user.role === UserRole.RECRUITER;
+
     return applications.map(
       (app) =>
         new ApplicationResponseDto({
@@ -73,6 +79,7 @@ export class ApplicationController {
           jobDescription: app.jobDescription,
           resume: app.resume,
           matchResult: app.matchResult,
+          recruiterNotes: isRecruiter ? app.recruiterNotes : undefined,
         }),
     );
   }
@@ -95,5 +102,36 @@ export class ApplicationController {
       createdAt: app.createdAt,
       updatedAt: app.updatedAt,
     });
+  }
+
+  @Patch(':id/notes')
+  @Roles(UserRole.RECRUITER)
+  async updateNotes(
+    @Param('id') id: string,
+    @Body() dto: UpdateApplicationNotesDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<ApplicationResponseDto> {
+    const app = await this.applicationService.updateNotes(
+      id,
+      dto.notes,
+      user.sub,
+    );
+    return new ApplicationResponseDto({
+      id: app.id,
+      status: app.status,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt,
+      recruiterNotes: app.recruiterNotes,
+    });
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.CANDIDATE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async withdraw(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<void> {
+    await this.applicationService.withdraw(id, user.sub);
   }
 }

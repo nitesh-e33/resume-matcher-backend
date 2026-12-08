@@ -1,4 +1,10 @@
-import { IsString, IsNotEmpty, MinLength, IsOptional } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  MinLength,
+  IsOptional,
+  IsBoolean,
+} from 'class-validator';
 
 export class CreateJobDescriptionDto {
   @IsString()
@@ -13,4 +19,28 @@ export class CreateJobDescriptionDto {
   @IsOptional()
   @IsString()
   companyName?: string;
+
+  @IsOptional()
+  @IsString()
+  location?: string;
+
+  @IsOptional()
+  @IsString()
+  workMode?: string;
+
+  @IsOptional()
+  @IsString()
+  employmentType?: string;
+
+  @IsOptional()
+  @IsString()
+  experienceLevel?: string;
+
+  @IsOptional()
+  @IsString()
+  salaryRange?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isOpen?: boolean;
 }

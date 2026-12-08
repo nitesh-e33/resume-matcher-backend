@@ -6,6 +6,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JobDescription } from './entities/job-description.entity';
+import { SavedJob } from './entities/saved-job.entity';
 import { CreateJobDescriptionDto } from './dto/create-job-description.dto';
 import { UpdateJobDescriptionDto } from './dto/update-job-description.dto';
 import { User } from '../user/entities/user.entity';
@@ -17,6 +18,8 @@ export class JobDescriptionService {
   constructor(
     @InjectRepository(JobDescription)
     private jobDescriptionRepository: Repository<JobDescription>,
+    @InjectRepository(SavedJob)
+    private savedJobRepository: Repository<SavedJob>,
     private aiService: AiService,
   ) {}
 
@@ -27,6 +30,12 @@ export class JobDescriptionService {
     const jobDescription = this.jobDescriptionRepository.create({
       ...dto,
       companyName: dto.companyName ?? null,
+      location: dto.location ?? null,
+      workMode: dto.workMode ?? null,
+      employmentType: dto.employmentType ?? null,
+      experienceLevel: dto.experienceLevel ?? null,
+      salaryRange: dto.salaryRange ?? null,
+      isOpen: dto.isOpen ?? true,
       recruiter: { id: recruiterId } as User,
     });
     return this.jobDescriptionRepository.save(jobDescription);
@@ -92,5 +101,45 @@ export class JobDescriptionService {
       dto.experienceLevel,
     );
     return { generatedText };
+  }
+
+  async toggleBookmark(
+    jobDescriptionId: string,
+    userId: string,
+  ): Promise<{ saved: boolean }> {
+    const job = await this.jobDescriptionRepository.findOne({
+      where: { id: jobDescriptionId },
+    });
+    if (!job) {
+      throw new NotFoundException('Job description not found');
+    }
+
+    const existing = await this.savedJobRepository.findOne({
+      where: {
+        user: { id: userId },
+        jobDescription: { id: jobDescriptionId },
+      },
+    });
+
+    if (existing) {
+      await this.savedJobRepository.remove(existing);
+      return { saved: false };
+    }
+
+    const savedJob = this.savedJobRepository.create({
+      user: { id: userId } as User,
+      jobDescription: { id: jobDescriptionId } as JobDescription,
+    });
+    await this.savedJobRepository.save(savedJob);
+    return { saved: true };
+  }
+
+  async getSavedJobs(userId: string): Promise<JobDescription[]> {
+    const saved = await this.savedJobRepository.find({
+      where: { user: { id: userId } },
+      relations: { jobDescription: { recruiter: true } },
+      order: { createdAt: 'DESC' },
+    });
+    return saved.map((s) => s.jobDescription);
   }
 }

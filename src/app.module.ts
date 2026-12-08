@@ -9,6 +9,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { UserModule } from './user/user.module';
 import { AuthModule } from './auth/auth.module';
 import { ApplicationModule } from './application/application.module';
+import { NotificationModule } from './notification/notification.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { ApplicationModule } from './application/application.module';
     UserModule,
     AuthModule,
     ApplicationModule,
+    NotificationModule,
   ],
 })
 export class AppModule {}

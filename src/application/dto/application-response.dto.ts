@@ -11,6 +11,7 @@ export class ApplicationResponseDto {
   resumeId?: string;
   resumeFilename?: string;
   matchScore?: number;
+  recruiterNotes?: string | null;
 
   constructor(data: {
     id: string;
@@ -21,6 +22,7 @@ export class ApplicationResponseDto {
     jobDescription?: { id: string; title: string; companyName: string | null };
     resume?: { id: string; originalFilename: string };
     matchResult?: { score: number } | null;
+    recruiterNotes?: string | null;
   }) {
     this.id = data.id;
     this.status = data.status;
@@ -41,6 +43,9 @@ export class ApplicationResponseDto {
     }
     if (data.matchResult) {
       this.matchScore = data.matchResult.score;
+    }
+    if (data.recruiterNotes !== undefined) {
+      this.recruiterNotes = data.recruiterNotes;
     }
   }
 }

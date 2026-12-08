@@ -15,6 +15,8 @@ import { CreateCandidateMatchDto } from './dto/create-candidate-match.dto';
 import { CreateBulkMatchDto } from './dto/create-bulk-match.dto';
 import { UserRole } from '../user/entities/user.entity';
 import { CreateSuggestionsDto } from './dto/create-suggestions.dto';
+import { CreateCoverLetterDto } from './dto/create-cover-letter.dto';
+import { EvaluateInterviewDto } from './dto/evaluate-interview.dto';
 
 @Injectable()
 export class MatchService {
@@ -26,12 +28,12 @@ export class MatchService {
     private aiService: AiService,
   ) {}
 
-  // Candidate: apna resume vs koi bhi JD
-  async createCandidateMatch(
-    dto: CreateCandidateMatchDto,
+  private async loadCandidateResumeAndJD(
+    resumeId: string,
+    jobDescriptionId: string,
     candidateId: string,
-  ): Promise<MatchResult> {
-    const resume = await this.resumeService.findOne(dto.resumeId);
+  ): Promise<{ resume: Resume; jobDescription: JobDescription }> {
+    const resume = await this.resumeService.findOne(resumeId);
     if (!resume) {
       throw new NotFoundException('Resume not found');
     }
@@ -39,13 +41,25 @@ export class MatchService {
       throw new ForbiddenException('You do not own this resume');
     }
 
-    const jobDescription = await this.jobDescriptionService.findOne(
-      dto.jobDescriptionId,
-    );
+    const jobDescription =
+      await this.jobDescriptionService.findOne(jobDescriptionId);
     if (!jobDescription) {
       throw new NotFoundException('Job description not found');
     }
 
+    return { resume, jobDescription };
+  }
+
+  // Candidate: apna resume vs koi bhi JD
+  async createCandidateMatch(
+    dto: CreateCandidateMatchDto,
+    candidateId: string,
+  ): Promise<MatchResult> {
+    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
+      dto.resumeId,
+      dto.jobDescriptionId,
+      candidateId,
+    );
     return this.runMatch(resume, jobDescription);
   }
 
@@ -72,7 +86,6 @@ export class MatchService {
     for (const resume of resumes) {
       const result = await this.runMatch(resume, jobDescription);
       results.push(result);
-      // await new Promise((res) => setTimeout(res, 500));
     }
 
     return results.sort((a, b) => b.score - a.score);
@@ -144,23 +157,89 @@ export class MatchService {
   }
 
   async getResumeSuggestions(dto: CreateSuggestionsDto, candidateId: string) {
+    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
+      dto.resumeId,
+      dto.jobDescriptionId,
+      candidateId,
+    );
+    return this.aiService.generateResumeSuggestions(
+      resume.extractedText,
+      jobDescription.rawText,
+    );
+  }
+
+  async generateCoverLetter(dto: CreateCoverLetterDto, candidateId: string) {
+    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
+      dto.resumeId,
+      dto.jobDescriptionId,
+      candidateId,
+    );
+    return this.aiService.generateCoverLetter(
+      resume.extractedText,
+      jobDescription.rawText,
+      resume.uploadedBy?.fullName,
+      dto.tone,
+    );
+  }
+
+  async rewriteBullets(dto: CreateSuggestionsDto, candidateId: string) {
+    const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
+      dto.resumeId,
+      dto.jobDescriptionId,
+      candidateId,
+    );
+    return this.aiService.rewriteResumeBullets(
+      resume.extractedText,
+      jobDescription.rawText,
+    );
+  }
+
+  async generateInterviewPrep(
+    dto: CreateSuggestionsDto,
+    userId: string,
+    role: UserRole,
+  ) {
+    if (role === UserRole.CANDIDATE) {
+      const { resume, jobDescription } = await this.loadCandidateResumeAndJD(
+        dto.resumeId,
+        dto.jobDescriptionId,
+        userId,
+      );
+      return this.aiService.generateInterviewPrep(
+        resume.extractedText,
+        jobDescription.rawText,
+      );
+    }
+
     const resume = await this.resumeService.findOne(dto.resumeId);
     if (!resume) {
       throw new NotFoundException('Resume not found');
     }
-    if (resume.uploadedBy.id !== candidateId) {
-      throw new ForbiddenException('You do not own this resume');
-    }
-
     const jobDescription = await this.jobDescriptionService.findOne(
       dto.jobDescriptionId,
     );
     if (!jobDescription) {
       throw new NotFoundException('Job description not found');
     }
-
-    return this.aiService.generateResumeSuggestions(
+    if (jobDescription.recruiter.id !== userId) {
+      throw new ForbiddenException('You do not own this job description');
+    }
+    return this.aiService.generateInterviewPrep(
       resume.extractedText,
+      jobDescription.rawText,
+    );
+  }
+
+  async evaluateInterviewAnswer(dto: EvaluateInterviewDto) {
+    const jobDescription = await this.jobDescriptionService.findOne(
+      dto.jobDescriptionId,
+    );
+    if (!jobDescription) {
+      throw new NotFoundException('Job description not found');
+    }
+    return this.aiService.evaluateInterviewAnswer(
+      dto.question,
+      dto.answer,
       jobDescription.rawText,
     );
   }

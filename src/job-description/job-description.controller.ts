@@ -35,14 +35,7 @@ export class JobDescriptionController {
     @CurrentUser() user: JwtPayload,
   ): Promise<JobDescriptionResponseDto> {
     const jd = await this.jobDescriptionService.create(dto, user.sub);
-    return new JobDescriptionResponseDto(
-      jd.id,
-      jd.title,
-      jd.rawText,
-      jd.companyName,
-      jd.createdAt,
-      jd.updatedAt,
-    );
+    return new JobDescriptionResponseDto(jd);
   }
 
   // Recruiter: apne JDs. Candidate: saare JDs (browse)
@@ -55,20 +48,15 @@ export class JobDescriptionController {
         ? await this.jobDescriptionService.findAllByRecruiter(user.sub)
         : await this.jobDescriptionService.findAllPublic();
 
-    return jds.map(
-      (jd) =>
-        new JobDescriptionResponseDto(
-          jd.id,
-          jd.title,
-          jd.rawText,
-          jd.companyName,
-          jd.createdAt,
-          jd.updatedAt,
-          jd.recruiter
-            ? { id: jd.recruiter.id, fullName: jd.recruiter.fullName }
-            : undefined,
-        ),
-    );
+    return jds.map((jd) => new JobDescriptionResponseDto(jd));
+  }
+
+  @Get('saved')
+  async getSaved(
+    @CurrentUser() user: JwtPayload,
+  ): Promise<JobDescriptionResponseDto[]> {
+    const jds = await this.jobDescriptionService.getSavedJobs(user.sub);
+    return jds.map((jd) => new JobDescriptionResponseDto(jd));
   }
 
   @Get(':id')
@@ -77,17 +65,15 @@ export class JobDescriptionController {
     if (!jd) {
       throw new NotFoundException('Job description not found');
     }
-    return new JobDescriptionResponseDto(
-      jd.id,
-      jd.title,
-      jd.rawText,
-      jd.companyName,
-      jd.createdAt,
-      jd.updatedAt,
-      jd.recruiter
-        ? { id: jd.recruiter.id, fullName: jd.recruiter.fullName }
-        : undefined,
-    );
+    return new JobDescriptionResponseDto(jd);
+  }
+
+  @Post(':id/bookmark')
+  async toggleBookmark(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<{ saved: boolean }> {
+    return this.jobDescriptionService.toggleBookmark(id, user.sub);
   }
 
   @Patch(':id')
@@ -98,14 +84,7 @@ export class JobDescriptionController {
     @CurrentUser() user: JwtPayload,
   ): Promise<JobDescriptionResponseDto> {
     const jd = await this.jobDescriptionService.update(id, dto, user.sub);
-    return new JobDescriptionResponseDto(
-      jd.id,
-      jd.title,
-      jd.rawText,
-      jd.companyName,
-      jd.createdAt,
-      jd.updatedAt,
-    );
+    return new JobDescriptionResponseDto(jd);
   }
 
   @Delete(':id')

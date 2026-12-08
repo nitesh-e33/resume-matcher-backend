@@ -14,12 +14,54 @@ export interface ResumeSuggestions {
   overallAdvice: string;
 }
 
+export interface CoverLetterResult {
+  subject: string;
+  coverLetter: string;
+  highlights: string[];
+}
+
+export interface BulletRewriteResult {
+  bullets: {
+    original: string;
+    improved: string;
+    reason: string;
+  }[];
+}
+
+export interface InterviewPrepResult {
+  questions: {
+    question: string;
+    focusArea: string;
+    difficulty: 'Easy' | 'Medium' | 'Hard';
+    samplePoints: string[];
+  }[];
+}
+
+export interface InterviewEvaluationResult {
+  score: number;
+  feedback: string;
+  improvedAnswer: string;
+}
+
 @Injectable()
 export class AiService {
   private groq: Groq;
 
   constructor() {
     this.groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  }
+
+  private async callJsonPrompt<T>(prompt: string): Promise<T> {
+    return this.callWithRetry<T>(async () => {
+      const completion = await this.groq.chat.completions.create({
+        model: 'openai/gpt-oss-120b',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: 'json_object' },
+      });
+
+      const rawOutput = completion.choices[0]?.message?.content ?? '';
+      return JSON.parse(rawOutput) as T;
+    });
   }
 
   async matchResumeToJD(
@@ -42,17 +84,7 @@ ${jobDescriptionText}
 Resume:
 ${resumeText}
 `;
-
-    return this.callWithRetry<MatchResult>(async () => {
-      const completion = await this.groq.chat.completions.create({
-        model: 'openai/gpt-oss-120b',
-        messages: [{ role: 'user', content: prompt }],
-        response_format: { type: 'json_object' }, // Groq structured JSON support karta hai
-      });
-
-      const rawOutput = completion.choices[0]?.message?.content ?? '';
-      return JSON.parse(rawOutput) as MatchResult;
-    });
+    return this.callJsonPrompt<MatchResult>(prompt);
   }
 
   private async callWithRetry<T>(
@@ -102,17 +134,7 @@ ${jobDescriptionText}
 Resume:
 ${resumeText}
 `;
-
-    return this.callWithRetry<ResumeSuggestions>(async () => {
-      const completion = await this.groq.chat.completions.create({
-        model: 'openai/gpt-oss-120b',
-        messages: [{ role: 'user', content: prompt }],
-        response_format: { type: 'json_object' },
-      });
-
-      const rawOutput = completion.choices[0]?.message?.content ?? '';
-      return JSON.parse(rawOutput) as ResumeSuggestions;
-    });
+    return this.callJsonPrompt<ResumeSuggestions>(prompt);
   }
 
   async generateJobDescription(
@@ -170,55 +192,115 @@ Question: ${question}
       return completion.choices[0]?.message?.content ?? '';
     });
   }
+
+  async generateCoverLetter(
+    resumeText: string,
+    jobDescriptionText: string,
+    candidateName?: string,
+    tone = 'professional',
+  ): Promise<CoverLetterResult> {
+    const prompt = `
+You are an expert career strategist writing a tailored cover letter for a candidate.
+Write a compelling, authentic cover letter connecting the candidate's real background in the resume to the job description.
+Tone: ${tone}.
+${candidateName ? `Candidate Name: ${candidateName}` : ''}
+
+Return ONLY valid JSON in this exact format:
+{
+  "subject": "Application for <Role Title> - <Candidate Name or Applicant>",
+  "coverLetter": "Full formatted plain-text cover letter with paragraphs (use \\n\\n between paragraphs)",
+  "highlights": ["key alignment point 1", "key alignment point 2", "key alignment point 3"]
 }
 
-// import { Injectable } from '@nestjs/common';
-// import { GoogleGenerativeAI } from '@google/generative-ai';
+Job Description:
+${jobDescriptionText}
 
-// interface MatchResult {
-//   score: number;
-//   strengths: string[];
-//   gaps: string[];
-//   summary: string;
-// }
+Resume:
+${resumeText}
+`;
+    return this.callJsonPrompt<CoverLetterResult>(prompt);
+  }
 
-// @Injectable()
-// export class AiService {
-//   private genAI: GoogleGenerativeAI;
+  async rewriteResumeBullets(
+    resumeText: string,
+    jobDescriptionText: string,
+  ): Promise<BulletRewriteResult> {
+    const prompt = `
+You are a senior resume editor. Identify 4 to 5 bullet points or experience statements from the candidate's resume that could be stronger and better tailored to the target job description.
+Rewrite each one with stronger action verbs, JD-relevant keywords, and clear impact framing (do not invent fake metrics — use realistic placeholders like [X%] only if needed, or focus on concrete engineering/domain clarity).
 
-//   constructor() {
-//     this.genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY ?? '');
-//   }
+Return ONLY valid JSON in this exact format:
+{
+  "bullets": [
+    {
+      "original": "original snippet or weak bullet from resume",
+      "improved": "stronger, ATS-aligned rewritten bullet",
+      "reason": "1 concise sentence explaining why this is stronger for the role"
+    }
+  ]
+}
 
-//   async matchResumeToJD(
-//     resumeText: string,
-//     jobDescriptionText: string,
-//   ): Promise<MatchResult> {
-//     const prompt = `
-// You are a resume matching assistant. Compare the resume against the job description.
-// Return ONLY valid JSON, no extra text, no markdown formatting, in this exact format:
-// {
-//   "score": <number 0-100>,
-//   "strengths": ["...", "..."],
-//   "gaps": ["...", "..."],
-//   "summary": "one line verdict"
-// }
+Job Description:
+${jobDescriptionText}
 
-// Job Description:
-// ${jobDescriptionText}
+Resume:
+${resumeText}
+`;
+    return this.callJsonPrompt<BulletRewriteResult>(prompt);
+  }
 
-// Resume:
-// ${resumeText}
-// `;
+  async generateInterviewPrep(
+    resumeText: string,
+    jobDescriptionText: string,
+  ): Promise<InterviewPrepResult> {
+    const prompt = `
+You are a technical hiring manager preparing targeted interview questions for a candidate based on their resume and the job description.
+Generate 6 realistic questions (mixing technical depth, architecture/problem-solving, and resume-gap probing).
 
-//     return this.callWithRetry<MatchResult>(async () => {
-//       const model = this.genAI.getGenerativeModel({
-//         model: 'gemini-flash-latest',
-//       });
-//       const result = await model.generateContent(prompt);
-//       const rawOutput = result.response.text();
-//       const cleaned = rawOutput.replace(/```json|```/g, '').trim();
-//       return JSON.parse(cleaned) as MatchResult;
-//     });
-//   }
-// }
+Return ONLY valid JSON in this exact format:
+{
+  "questions": [
+    {
+      "question": "Clear, specific interview question",
+      "focusArea": "e.g. System Design / Backend / Gap Probing / Behavioral",
+      "difficulty": "Easy" | "Medium" | "Hard",
+      "samplePoints": ["Strong point to mention 1", "Strong point to mention 2"]
+    }
+  ]
+}
+
+Job Description:
+${jobDescriptionText}
+
+Resume:
+${resumeText}
+`;
+    return this.callJsonPrompt<InterviewPrepResult>(prompt);
+  }
+
+  async evaluateInterviewAnswer(
+    question: string,
+    answer: string,
+    jobDescriptionText: string,
+  ): Promise<InterviewEvaluationResult> {
+    const prompt = `
+You are an experienced interviewer evaluating a candidate's practice answer for a role.
+Return ONLY valid JSON in this exact format:
+{
+  "score": <number 0-100>,
+  "feedback": "2-3 sentences of constructive feedback on clarity, depth, and relevance",
+  "improvedAnswer": "A concise, strong example answer the candidate can learn from"
+}
+
+Job Description:
+${jobDescriptionText}
+
+Interview Question:
+${question}
+
+Candidate Answer:
+${answer}
+`;
+    return this.callJsonPrompt<InterviewEvaluationResult>(prompt);
+  }
+}

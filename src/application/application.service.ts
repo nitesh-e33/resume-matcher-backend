@@ -11,12 +11,18 @@ import { CreateApplicationDto } from './dto/create-application.dto';
 import { User } from '../user/entities/user.entity';
 import { JobDescription } from '../job-description/entities/job-description.entity';
 import { Resume } from '../resume/entities/resume.entity';
+import { NotificationService } from '../notification/notification.service';
 
 @Injectable()
 export class ApplicationService {
   constructor(
     @InjectRepository(Application)
     private applicationRepository: Repository<Application>,
+    @InjectRepository(JobDescription)
+    private jobDescriptionRepository: Repository<JobDescription>,
+    @InjectRepository(User)
+    private userRepository: Repository<User>,
+    private notificationService: NotificationService,
   ) {}
 
   async apply(
@@ -35,6 +41,18 @@ export class ApplicationService {
       );
     }
 
+    const jobDescription = await this.jobDescriptionRepository.findOne({
+      where: { id: dto.jobDescriptionId },
+      relations: { recruiter: true },
+    });
+    if (!jobDescription) {
+      throw new NotFoundException('Job description not found');
+    }
+
+    const candidate = await this.userRepository.findOne({
+      where: { id: candidateId },
+    });
+
     const application = this.applicationRepository.create({
       candidate: { id: candidateId } as User,
       jobDescription: { id: dto.jobDescriptionId } as JobDescription,
@@ -43,7 +61,21 @@ export class ApplicationService {
       status: ApplicationStatus.APPLIED,
     });
 
-    return this.applicationRepository.save(application);
+    const saved = await this.applicationRepository.save(application);
+
+    if (jobDescription.recruiter?.id) {
+      await this.notificationService.createForUser(
+        jobDescription.recruiter.id,
+        {
+          title: 'New Application Received',
+          message: `${candidate?.fullName ?? 'A candidate'} applied for ${jobDescription.title}`,
+          type: 'application_received',
+          link: `/job-descriptions/${jobDescription.id}/applicants`,
+        },
+      );
+    }
+
+    return saved;
   }
 
   // Candidate: apne saare applications
@@ -97,9 +129,8 @@ export class ApplicationService {
     });
   }
 
-  async updateStatus(
+  private async loadOwnedByRecruiter(
     id: string,
-    status: ApplicationStatus,
     recruiterId: string,
   ): Promise<Application> {
     const application = await this.findOne(id);
@@ -109,7 +140,48 @@ export class ApplicationService {
     if (application.jobDescription.recruiter.id !== recruiterId) {
       throw new ForbiddenException('You do not own this job description');
     }
+    return application;
+  }
+
+  async updateStatus(
+    id: string,
+    status: ApplicationStatus,
+    recruiterId: string,
+  ): Promise<Application> {
+    const application = await this.loadOwnedByRecruiter(id, recruiterId);
     application.status = status;
+    const saved = await this.applicationRepository.save(application);
+
+    if (application.candidate?.id) {
+      await this.notificationService.createForUser(application.candidate.id, {
+        title: 'Application Status Updated',
+        message: `Your application for ${application.jobDescription.title} is now "${status}".`,
+        type: 'status_updated',
+        link: '/applications',
+      });
+    }
+
+    return saved;
+  }
+
+  async updateNotes(
+    id: string,
+    notes: string,
+    recruiterId: string,
+  ): Promise<Application> {
+    const application = await this.loadOwnedByRecruiter(id, recruiterId);
+    application.recruiterNotes = notes;
     return this.applicationRepository.save(application);
+  }
+
+  async withdraw(id: string, candidateId: string): Promise<void> {
+    const application = await this.findOne(id);
+    if (!application) {
+      throw new NotFoundException('Application not found');
+    }
+    if (application.candidate.id !== candidateId) {
+      throw new ForbiddenException('You do not own this application');
+    }
+    await this.applicationRepository.remove(application);
   }
 }
