@@ -8,6 +8,9 @@ import { In, Repository } from 'typeorm';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+import pdfParse from 'pdf-parse';
+// Static import so serverless bundlers (Vercel) include pdf-parse's dynamically required pdf.js build
+import 'pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js';
 import { Resume, ResumeSource } from './entities/resume.entity';
 import { User } from '../user/entities/user.entity';
 import { AiService } from '../ai/ai.service';
@@ -23,19 +26,7 @@ export class ResumeService {
   ) {}
 
   async extractText(fileBuffer: Buffer): Promise<string> {
-    if (typeof globalThis.DOMMatrix === 'undefined') {
-      (globalThis as Record<string, unknown>).DOMMatrix = class DOMMatrix {};
-    }
-    if (typeof globalThis.ImageData === 'undefined') {
-      (globalThis as Record<string, unknown>).ImageData = class ImageData {};
-    }
-    if (typeof globalThis.Path2D === 'undefined') {
-      (globalThis as Record<string, unknown>).Path2D = class Path2D {};
-    }
-
-    const { PDFParse } = await import('pdf-parse');
-    const parser = new PDFParse({ data: fileBuffer });
-    const result = await parser.getText();
+    const result = await pdfParse(fileBuffer);
     return result.text;
   }
 
