@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import * as pg from 'pg';
 import { JobDescriptionModule } from './job-description/job-description.module';
 import { ResumeModule } from './resume/resume.module';
 import { MatchModule } from './match/match.module';
@@ -34,6 +35,7 @@ import { ExternalJobsModule } from './external-jobs/external-jobs.module';
         if (databaseUrl) {
           return {
             type: 'postgres',
+            driver: pg,
             url: databaseUrl,
             ssl,
             autoLoadEntities: true,
@@ -44,6 +46,7 @@ import { ExternalJobsModule } from './external-jobs/external-jobs.module';
 
         return {
           type: 'postgres',
+          driver: pg,
           host: configService.get<string>('DATABASE_HOST') ?? 'localhost',
           port: parseInt(
             configService.get<string>('DATABASE_PORT') ?? '5432',

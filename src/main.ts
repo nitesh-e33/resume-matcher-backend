@@ -1,42 +1,77 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import express, { type Request, type Response } from 'express';
 import { AppModule } from './app.module';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+const server = express();
+let isInitialized = false;
+let initPromise: Promise<void> | null = null;
 
-  const allowedOrigins = (process.env.FRONTEND_URL ?? 'http://localhost:3000')
-    .split(',')
-    .map((origin) => origin.trim().replace(/\/$/, ''))
-    .filter(Boolean);
+async function initializeApp(): Promise<void> {
+  if (isInitialized) return;
+  if (initPromise) return initPromise;
 
-  app.enableCors({
-    origin: (
-      origin: string | undefined,
-      callback: (err: Error | null, allow?: boolean) => void,
-    ) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-      callback(null, false);
-    },
-    credentials: true,
-  });
+  initPromise = (async () => {
+    const app = await NestFactory.create(AppModule, new ExpressAdapter(server));
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+    const allowedOrigins = (process.env.FRONTEND_URL ?? 'http://localhost:3000')
+      .split(',')
+      .map((origin) => origin.trim().replace(/\/$/, ''))
+      .filter(Boolean);
 
-  app.useGlobalInterceptors(new ResponseInterceptor(app.get(Reflector)));
-  app.useGlobalFilters(new HttpExceptionFilter());
+    app.enableCors({
+      origin: (
+        origin: string | undefined,
+        callback: (err: Error | null, allow?: boolean) => void,
+      ) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      credentials: true,
+    });
 
-  await app.listen(process.env.PORT ?? 3000);
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+
+    app.useGlobalInterceptors(new ResponseInterceptor(app.get(Reflector)));
+    app.useGlobalFilters(new HttpExceptionFilter());
+
+    await app.init();
+    isInitialized = true;
+  })();
+
+  try {
+    await initPromise;
+  } catch (err) {
+    initPromise = null;
+    throw err;
+  }
 }
-bootstrap();
+
+if (!process.env.VERCEL) {
+  void initializeApp().then(() => {
+    const port = process.env.PORT ?? 3000;
+    server.listen(port, () => {
+      console.log(`Server listening on port ${port}`);
+    });
+  });
+}
+
+export default async function handler(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  await initializeApp();
+  server(req, res);
+}
