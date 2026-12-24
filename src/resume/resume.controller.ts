@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
+import * as fs from 'fs';
 import { ResumeService } from './resume.service';
 import { ResumeResponseDto } from './dto/resume-response.dto';
 import { UploadedFileType } from '../common/interfaces/uploaded-file.interface';
@@ -26,6 +27,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserRole } from '../user/entities/user.entity';
+import { ResumeSource } from './entities/resume.entity';
 import { AskResumeDto } from './dto/ask-resume.dto';
 
 @Controller('resumes')
@@ -48,8 +50,7 @@ export class ResumeController {
     }
 
     const extractedText = await this.resumeService.extractText(file.buffer);
-    const savedFilename = this.resumeService.saveFile(
-      file.buffer,
+    const savedFilename = this.resumeService.generateFilename(
       file.originalname,
     );
     const resume = await this.resumeService.create(
@@ -57,6 +58,8 @@ export class ResumeController {
       extractedText,
       savedFilename,
       user.sub,
+      ResumeSource.CANDIDATE_SELF,
+      file.buffer,
     );
 
     return new ResumeResponseDto(
@@ -116,19 +119,24 @@ export class ResumeController {
     @CurrentUser() user: JwtPayload,
     @Res() res: Response,
   ): Promise<void> {
-    const resume = await this.resumeService.findOne(id);
+    const resume = await this.resumeService.findOneWithFile(id);
     if (!resume) {
       throw new NotFoundException('Resume not found');
     }
     if (user.role === UserRole.CANDIDATE && resume.uploadedBy.id !== user.sub) {
       throw new ForbiddenException('You do not own this resume');
     }
-    const filePath = this.resumeService.getFilePath(resume.filePath);
+    const safeFilename = resume.originalFilename.replace(/["\r\n]/g, '');
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename="${resume.originalFilename}"`,
-    );
+    res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
+    if (resume.fileData) {
+      res.send(resume.fileData);
+      return;
+    }
+    const filePath = this.resumeService.getFilePath(resume.filePath);
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundException('Resume file not found');
+    }
     res.sendFile(filePath);
   }
 

@@ -21,11 +21,7 @@ export class ResumeService {
     @InjectRepository(Resume)
     private resumeRepository: Repository<Resume>,
     private aiService: AiService,
-  ) {
-    if (!fs.existsSync(this.uploadDir)) {
-      fs.mkdirSync(this.uploadDir, { recursive: true });
-    }
-  }
+  ) {}
 
   async extractText(fileBuffer: Buffer): Promise<string> {
     const parser = new PDFParse({ data: fileBuffer });
@@ -33,11 +29,8 @@ export class ResumeService {
     return result.text;
   }
 
-  saveFile(fileBuffer: Buffer, originalFilename: string): string {
-    const uniqueName = `${randomUUID()}-${originalFilename}`;
-    const filePath = path.join(this.uploadDir, uniqueName);
-    fs.writeFileSync(filePath, fileBuffer);
-    return uniqueName;
+  generateFilename(originalFilename: string): string {
+    return `${randomUUID()}-${originalFilename}`;
   }
 
   async create(
@@ -46,11 +39,13 @@ export class ResumeService {
     filePath: string,
     uploadedById: string,
     source: ResumeSource = ResumeSource.CANDIDATE_SELF,
+    fileData: Buffer | null = null,
   ): Promise<Resume> {
     const resume = this.resumeRepository.create({
       originalFilename,
       extractedText,
       filePath,
+      fileData,
       uploadedBy: { id: uploadedById } as User,
       source,
     });
@@ -71,6 +66,15 @@ export class ResumeService {
       where: { id },
       relations: { uploadedBy: true },
     });
+  }
+
+  async findOneWithFile(id: string): Promise<Resume | null> {
+    return this.resumeRepository
+      .createQueryBuilder('resume')
+      .leftJoinAndSelect('resume.uploadedBy', 'uploadedBy')
+      .addSelect('resume.fileData')
+      .where('resume.id = :id', { id })
+      .getOne();
   }
 
   // Recruiter bulk-match ke liye: SAARE resumes (Phase C me use hoga)
@@ -95,7 +99,11 @@ export class ResumeService {
     }
     const fullPath = this.getFilePath(resume.filePath);
     if (fs.existsSync(fullPath)) {
-      fs.unlinkSync(fullPath);
+      try {
+        fs.unlinkSync(fullPath);
+      } catch {
+        // Ignore read-only filesystem errors (e.g. serverless deployments)
+      }
     }
     await this.resumeRepository.remove(resume);
   }

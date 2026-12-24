@@ -27,6 +27,9 @@ export class Resume {
   @Column()
   filePath: string;
 
+  @Column({ type: 'bytea', nullable: true, select: false })
+  fileData: Buffer | null;
+
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   uploadedBy: User;
 

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JobDescriptionModule } from './job-description/job-description.module';
 import { ResumeModule } from './resume/resume.module';
@@ -15,16 +15,49 @@ import { ExternalJobsModule } from './external-jobs/external-jobs.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      host: process.env.DATABASE_HOST ?? 'localhost',
-      port: parseInt(process.env.DATABASE_PORT ?? '5432', 10),
-      username: process.env.DATABASE_USER,
-      password: process.env.DATABASE_PASSWORD,
-      database: process.env.DATABASE_NAME,
-      autoLoadEntities: true,
-      synchronize: false,
-      migrations: ['dist/migrations/*.js'],
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const databaseUrl = configService.get<string>('DATABASE_URL');
+        const sslEnv = configService.get<string>('DATABASE_SSL');
+        const useSsl =
+          sslEnv === 'true' ||
+          (sslEnv !== 'false' &&
+            Boolean(
+              databaseUrl &&
+              databaseUrl.includes('sslmode=') &&
+              !databaseUrl.includes('sslmode=disable'),
+            ));
+        const ssl = useSsl ? { rejectUnauthorized: false } : false;
+
+        if (databaseUrl) {
+          return {
+            type: 'postgres',
+            url: databaseUrl,
+            ssl,
+            autoLoadEntities: true,
+            synchronize: false,
+            migrations: ['dist/migrations/*.js'],
+          };
+        }
+
+        return {
+          type: 'postgres',
+          host: configService.get<string>('DATABASE_HOST') ?? 'localhost',
+          port: parseInt(
+            configService.get<string>('DATABASE_PORT') ?? '5432',
+            10,
+          ),
+          username: configService.get<string>('DATABASE_USER'),
+          password: configService.get<string>('DATABASE_PASSWORD'),
+          database: configService.get<string>('DATABASE_NAME'),
+          ssl,
+          autoLoadEntities: true,
+          synchronize: false,
+          migrations: ['dist/migrations/*.js'],
+        };
+      },
     }),
     JobDescriptionModule,
     ResumeModule,
