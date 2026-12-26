@@ -38,9 +38,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
     if (statusCode === HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(
-        exception instanceof Error ? exception.stack : exception,
-      );
+      if (exception instanceof Error) {
+        const extra = (exception as { details?: unknown }).details;
+        const extraText =
+          extra === undefined
+            ? ''
+            : ` | details: ${typeof extra === 'string' ? extra : JSON.stringify(extra)}`;
+        this.logger.error(
+          `${exception.name}: ${exception.message}${extraText}\n${exception.stack ?? ''}`,
+        );
+      } else {
+        this.logger.error(exception);
+      }
     }
 
     response.status(statusCode).json({

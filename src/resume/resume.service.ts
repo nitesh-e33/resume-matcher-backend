@@ -1,7 +1,9 @@
 import {
   Injectable,
+  BadRequestException,
   ForbiddenException,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -9,14 +11,16 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import pdfParse from 'pdf-parse';
-// Static import so serverless bundlers (Vercel) include pdf-parse's dynamically required pdf.js build
+// Static imports so serverless bundlers (Vercel) include pdf-parse's internal pdf.js + worker
 import 'pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js';
+import 'pdf-parse/lib/pdf.js/v1.10.100/build/pdf.worker.js';
 import { Resume, ResumeSource } from './entities/resume.entity';
 import { User } from '../user/entities/user.entity';
 import { AiService } from '../ai/ai.service';
 
 @Injectable()
 export class ResumeService {
+  private readonly logger = new Logger(ResumeService.name);
   private readonly uploadDir = path.join(process.cwd(), 'uploads');
 
   constructor(
@@ -26,8 +30,28 @@ export class ResumeService {
   ) {}
 
   async extractText(fileBuffer: Buffer): Promise<string> {
-    const result = await pdfParse(fileBuffer);
-    return result.text;
+    try {
+      const result = await pdfParse(fileBuffer);
+      // PostgreSQL text columns cannot store null bytes (\u0000)
+      return (result.text ?? '').replaceAll('\0', '').trim();
+    } catch (err) {
+      const e = err as { name?: string; message?: string; details?: unknown };
+      const detailsText =
+        e?.details === undefined
+          ? ''
+          : ` (details: ${typeof e.details === 'string' ? e.details : JSON.stringify(e.details)})`;
+      this.logger.error(
+        `PDF extraction failed: ${e?.name ?? 'Error'} - ${e?.message ?? 'unknown error'}${detailsText}`,
+      );
+      if (e?.name === 'PasswordException') {
+        throw new BadRequestException(
+          'This PDF is password-protected. Please upload an unlocked PDF.',
+        );
+      }
+      throw new BadRequestException(
+        `Could not read text from this PDF (${e?.message || 'unsupported or corrupted PDF'}). Try re-saving or exporting it as a standard PDF.`,
+      );
+    }
   }
 
   generateFilename(originalFilename: string): string {
