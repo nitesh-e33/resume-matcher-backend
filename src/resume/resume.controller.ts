@@ -7,6 +7,7 @@ import {
   Res,
   UseInterceptors,
   UploadedFile,
+  UploadedFiles,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
@@ -15,7 +16,7 @@ import {
   HttpStatus,
   Body,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import * as fs from 'fs';
 import { ResumeService } from './resume.service';
@@ -27,7 +28,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserRole } from '../user/entities/user.entity';
-import { ResumeSource } from './entities/resume.entity';
+import { Resume, ResumeSource } from './entities/resume.entity';
 import { AskResumeDto } from './dto/ask-resume.dto';
 
 @Controller('resumes')
@@ -35,8 +36,43 @@ import { AskResumeDto } from './dto/ask-resume.dto';
 export class ResumeController {
   constructor(private readonly resumeService: ResumeService) {}
 
+  private toDto(resume: Resume): ResumeResponseDto {
+    return new ResumeResponseDto(
+      resume.id,
+      resume.originalFilename,
+      resume.extractedText,
+      resume.createdAt,
+      resume.updatedAt,
+      resume.uploadedBy,
+      resume.source,
+    );
+  }
+
+  private async ensureAccess(resume: Resume, user: JwtPayload): Promise<void> {
+    if (user.role === UserRole.CANDIDATE) {
+      if (resume.uploadedBy.id !== user.sub) {
+        throw new ForbiddenException('You do not own this resume');
+      }
+      return;
+    }
+
+    if (resume.uploadedBy.id === user.sub) {
+      return;
+    }
+
+    const allowed = await this.resumeService.canRecruiterAccessResume(
+      resume.id,
+      user.sub,
+    );
+    if (!allowed) {
+      throw new ForbiddenException(
+        'You can only access resumes you uploaded or received for your jobs',
+      );
+    }
+  }
+
   @Post('upload')
-  @Roles(UserRole.CANDIDATE)
+  @Roles(UserRole.CANDIDATE, UserRole.RECRUITER)
   @UseInterceptors(FileInterceptor('file'))
   async uploadResume(
     @UploadedFile() file: UploadedFileType,
@@ -53,42 +89,85 @@ export class ResumeController {
     const savedFilename = this.resumeService.generateFilename(
       file.originalname,
     );
+    const source =
+      user.role === UserRole.RECRUITER
+        ? ResumeSource.RECRUITER_SOURCED
+        : ResumeSource.CANDIDATE_SELF;
+
     const resume = await this.resumeService.create(
       file.originalname,
       extractedText,
       savedFilename,
       user.sub,
-      ResumeSource.CANDIDATE_SELF,
+      source,
       file.buffer,
     );
 
-    return new ResumeResponseDto(
-      resume.id,
-      resume.originalFilename,
-      extractedText,
-      resume.createdAt,
-      resume.updatedAt,
-    );
+    return this.toDto(resume);
+  }
+
+  @Post('upload-bulk')
+  @Roles(UserRole.RECRUITER)
+  @UseInterceptors(FilesInterceptor('files', 10))
+  async uploadResumesBulk(
+    @UploadedFiles() files: UploadedFileType[],
+    @CurrentUser() user: JwtPayload,
+  ): Promise<{
+    uploaded: ResumeResponseDto[];
+    failed: { filename: string; reason: string }[];
+  }> {
+    if (!files || files.length === 0) {
+      throw new BadRequestException('No files uploaded');
+    }
+
+    const uploaded: ResumeResponseDto[] = [];
+    const failed: { filename: string; reason: string }[] = [];
+
+    for (const file of files) {
+      if (file.mimetype !== 'application/pdf') {
+        failed.push({
+          filename: file.originalname,
+          reason: 'Only PDF files are allowed',
+        });
+        continue;
+      }
+
+      try {
+        const extractedText = await this.resumeService.extractText(file.buffer);
+        const savedFilename = this.resumeService.generateFilename(
+          file.originalname,
+        );
+        const resume = await this.resumeService.create(
+          file.originalname,
+          extractedText,
+          savedFilename,
+          user.sub,
+          ResumeSource.RECRUITER_SOURCED,
+          file.buffer,
+        );
+        uploaded.push(this.toDto(resume));
+      } catch (err) {
+        failed.push({
+          filename: file.originalname,
+          reason:
+            err instanceof Error ? err.message : 'Failed to process PDF file',
+        });
+      }
+    }
+
+    return { uploaded, failed };
   }
 
   // Candidate: sirf apne uploaded resumes
+  // Recruiter: sirf apne uploaded resumes + jin candidates ne uski JD par apply kiya hai
   @Get()
   async findAll(@CurrentUser() user: JwtPayload): Promise<ResumeResponseDto[]> {
     const resumes =
       user.role === UserRole.CANDIDATE
         ? await this.resumeService.findAllByUploader(user.sub)
-        : await this.resumeService.findAll();
+        : await this.resumeService.findAllForRecruiter(user.sub);
 
-    return resumes.map(
-      (r) =>
-        new ResumeResponseDto(
-          r.id,
-          r.originalFilename,
-          r.extractedText,
-          r.createdAt,
-          r.updatedAt,
-        ),
-    );
+    return resumes.map((r) => this.toDto(r));
   }
 
   @Get(':id')
@@ -100,17 +179,8 @@ export class ResumeController {
     if (!resume) {
       throw new NotFoundException('Resume not found');
     }
-    // Candidate sirf apna resume dekh sake; Recruiter kisi ka bhi (bulk-match results ke liye)
-    if (user.role === UserRole.CANDIDATE && resume.uploadedBy.id !== user.sub) {
-      throw new ForbiddenException('You do not own this resume');
-    }
-    return new ResumeResponseDto(
-      resume.id,
-      resume.originalFilename,
-      resume.extractedText,
-      resume.createdAt,
-      resume.updatedAt,
-    );
+    await this.ensureAccess(resume, user);
+    return this.toDto(resume);
   }
 
   @Get(':id/file')
@@ -123,9 +193,8 @@ export class ResumeController {
     if (!resume) {
       throw new NotFoundException('Resume not found');
     }
-    if (user.role === UserRole.CANDIDATE && resume.uploadedBy.id !== user.sub) {
-      throw new ForbiddenException('You do not own this resume');
-    }
+    await this.ensureAccess(resume, user);
+
     const safeFilename = resume.originalFilename.replace(/["\r\n]/g, '');
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
@@ -141,7 +210,7 @@ export class ResumeController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.CANDIDATE)
+  @Roles(UserRole.CANDIDATE, UserRole.RECRUITER)
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('id') id: string,
@@ -154,7 +223,13 @@ export class ResumeController {
   async askQuestion(
     @Param('id') id: string,
     @Body() dto: AskResumeDto,
+    @CurrentUser() user: JwtPayload,
   ): Promise<{ answer: string }> {
+    const resume = await this.resumeService.findOne(id);
+    if (!resume) {
+      throw new NotFoundException('Resume not found');
+    }
+    await this.ensureAccess(resume, user);
     const answer = await this.resumeService.askQuestion(id, dto.question);
     return { answer };
   }

@@ -78,7 +78,69 @@ export class ResumeService {
       .getOne();
   }
 
-  // Recruiter bulk-match ke liye: SAARE resumes (Phase C me use hoga)
+  // Recruiter: sirf apne uploaded resumes ya wo resumes jinhone uski JD par apply kiya hai
+  async findAllForRecruiter(recruiterId: string): Promise<Resume[]> {
+    return this.resumeRepository
+      .createQueryBuilder('resume')
+      .leftJoinAndSelect('resume.uploadedBy', 'uploadedBy')
+      .where('resume."uploadedById" = :recruiterId', { recruiterId })
+      .orWhere(
+        `EXISTS (
+          SELECT 1 FROM "application" app
+          INNER JOIN "job_description" jd ON jd."id" = app."jobDescriptionId"
+          WHERE app."resumeId" = resume."id"
+            AND jd."recruiterId" = :recruiterId
+        )`,
+        { recruiterId },
+      )
+      .orderBy('resume.createdAt', 'DESC')
+      .getMany();
+  }
+
+  async findByIdsForRecruiter(
+    ids: string[],
+    recruiterId: string,
+  ): Promise<Resume[]> {
+    if (!ids.length) {
+      return [];
+    }
+    return this.resumeRepository
+      .createQueryBuilder('resume')
+      .leftJoinAndSelect('resume.uploadedBy', 'uploadedBy')
+      .where('resume.id IN (:...ids)', { ids })
+      .andWhere(
+        `(resume."uploadedById" = :recruiterId OR EXISTS (
+          SELECT 1 FROM "application" app
+          INNER JOIN "job_description" jd ON jd."id" = app."jobDescriptionId"
+          WHERE app."resumeId" = resume."id"
+            AND jd."recruiterId" = :recruiterId
+        ))`,
+        { recruiterId },
+      )
+      .orderBy('resume.createdAt', 'DESC')
+      .getMany();
+  }
+
+  async canRecruiterAccessResume(
+    resumeId: string,
+    recruiterId: string,
+  ): Promise<boolean> {
+    const count = await this.resumeRepository
+      .createQueryBuilder('resume')
+      .where('resume.id = :resumeId', { resumeId })
+      .andWhere(
+        `(resume."uploadedById" = :recruiterId OR EXISTS (
+          SELECT 1 FROM "application" app
+          INNER JOIN "job_description" jd ON jd."id" = app."jobDescriptionId"
+          WHERE app."resumeId" = resume."id"
+            AND jd."recruiterId" = :recruiterId
+        ))`,
+        { recruiterId },
+      )
+      .getCount();
+    return count > 0;
+  }
+
   async findAll(): Promise<Resume[]> {
     return this.resumeRepository.find({
       relations: { uploadedBy: true },

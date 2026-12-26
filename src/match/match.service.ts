@@ -115,8 +115,17 @@ export class MatchService {
     }
 
     const resumes = dto.resumeIds?.length
-      ? await this.resumeService.findByIds(dto.resumeIds)
-      : await this.resumeService.findAll();
+      ? await this.resumeService.findByIdsForRecruiter(
+          dto.resumeIds,
+          recruiterId,
+        )
+      : await this.resumeService.findAllForRecruiter(recruiterId);
+
+    if (resumes.length === 0) {
+      throw new ForbiddenException(
+        'No accessible resumes found. Upload resumes or wait for candidates to apply to your job.',
+      );
+    }
 
     const results: MatchResult[] = [];
     for (const resume of resumes) {
@@ -256,6 +265,15 @@ export class MatchService {
     }
     if (jobDescription.recruiter.id !== userId) {
       throw new ForbiddenException('You do not own this job description');
+    }
+    const canAccess = await this.resumeService.canRecruiterAccessResume(
+      resume.id,
+      userId,
+    );
+    if (!canAccess) {
+      throw new ForbiddenException(
+        'You can only access resumes you uploaded or received for your jobs',
+      );
     }
     return this.aiService.generateInterviewPrep(
       resume.extractedText,
