@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import pdfParse from 'pdf-parse';
+import PDFParser from 'pdf2json';
 // Static imports so serverless bundlers (Vercel) include pdf-parse's internal pdf.js + worker
 import 'pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js';
 import 'pdf-parse/lib/pdf.js/v1.10.100/build/pdf.worker.js';
@@ -29,28 +30,68 @@ export class ResumeService {
     private aiService: AiService,
   ) {}
 
+  private extractWithPdf2Json(fileBuffer: Buffer): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const parser = new PDFParser(null, true);
+      parser.on('pdfParser_dataError', (errData) => {
+        const err =
+          errData instanceof Error
+            ? errData
+            : (errData?.parserError ?? new Error('PDF parsing failed'));
+        parser.destroy();
+        reject(err);
+      });
+      parser.on('pdfParser_dataReady', () => {
+        try {
+          const text = parser.getRawTextContent();
+          resolve(text);
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error('Failed to read text'));
+        } finally {
+          parser.destroy();
+        }
+      });
+      parser.parseBuffer(fileBuffer);
+    });
+  }
+
   async extractText(fileBuffer: Buffer): Promise<string> {
     try {
       const result = await pdfParse(fileBuffer);
       // PostgreSQL text columns cannot store null bytes (\u0000)
       return (result.text ?? '').replaceAll('\0', '').trim();
-    } catch (err) {
-      const e = err as { name?: string; message?: string; details?: unknown };
-      const detailsText =
-        e?.details === undefined
-          ? ''
-          : ` (details: ${typeof e.details === 'string' ? e.details : JSON.stringify(e.details)})`;
-      this.logger.error(
-        `PDF extraction failed: ${e?.name ?? 'Error'} - ${e?.message ?? 'unknown error'}${detailsText}`,
-      );
+    } catch (primaryErr) {
+      const e = primaryErr as {
+        name?: string;
+        message?: string;
+        details?: unknown;
+      };
       if (e?.name === 'PasswordException') {
         throw new BadRequestException(
           'This PDF is password-protected. Please upload an unlocked PDF.',
         );
       }
-      throw new BadRequestException(
-        `Could not read text from this PDF (${e?.message || 'unsupported or corrupted PDF'}). Try re-saving or exporting it as a standard PDF.`,
+
+      const detailsText =
+        e?.details === undefined
+          ? ''
+          : ` (details: ${typeof e.details === 'string' ? e.details : JSON.stringify(e.details)})`;
+      this.logger.warn(
+        `pdf-parse failed (${e?.name ?? 'Error'}: ${e?.message ?? 'unknown'}${detailsText}), retrying with pdf2json fallback...`,
       );
+
+      try {
+        const fallbackText = await this.extractWithPdf2Json(fileBuffer);
+        return fallbackText.replaceAll('\0', '').trim();
+      } catch (fallbackErr) {
+        const fe = fallbackErr as { name?: string; message?: string };
+        this.logger.error(
+          `Fallback pdf2json also failed: ${fe?.name ?? 'Error'} - ${fe?.message ?? 'unknown error'}`,
+        );
+        throw new BadRequestException(
+          `Could not read text from this PDF (${e?.message || fe?.message || 'unsupported or corrupted PDF'}). Try re-saving or exporting it as a standard PDF.`,
+        );
+      }
     }
   }
 
