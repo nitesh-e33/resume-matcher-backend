@@ -5,6 +5,7 @@ import {
   Delete,
   Param,
   Body,
+  Query,
   NotFoundException,
   UseGuards,
 } from '@nestjs/common';
@@ -57,7 +58,16 @@ export class MatchController {
     @CurrentUser() user: JwtPayload,
   ): Promise<MatchResponseDto[]> {
     const results = await this.matchService.createBulkMatch(dto, user.sub);
-    return results.map((r) => new MatchResponseDto(r.id, r.score, r.reasoning));
+    return results.map(
+      (r) =>
+        new MatchResponseDto(
+          r.id,
+          r.score,
+          r.reasoning,
+          r.resume,
+          r.jobDescription,
+        ),
+    );
   }
 
   @Get()
@@ -96,6 +106,27 @@ export class MatchController {
     @CurrentUser() user: JwtPayload,
   ): Promise<void> {
     await this.matchService.remove(id, user.sub, user.role);
+  }
+
+  @Post(':id/authenticity')
+  async analyzeAuthenticity(
+    @Param('id') id: string,
+    @Query('refresh') refresh: string | undefined,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<MatchResponseDto> {
+    const result = await this.matchService.analyzeAuthenticity(
+      id,
+      user.sub,
+      user.role,
+      refresh === 'true',
+    );
+    return new MatchResponseDto(
+      result.id,
+      result.score,
+      result.reasoning,
+      result.resume,
+      result.jobDescription,
+    );
   }
 
   @Post('suggestions')

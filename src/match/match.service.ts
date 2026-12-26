@@ -18,6 +18,7 @@ import { CreateSuggestionsDto } from './dto/create-suggestions.dto';
 import { CreateCoverLetterDto } from './dto/create-cover-letter.dto';
 import { EvaluateInterviewDto } from './dto/evaluate-interview.dto';
 import { CreateExternalMatchDto } from './dto/create-external-match.dto';
+import { extractDeterministicAuthenticitySignals } from './utils/authenticity-signals.util';
 
 @Injectable()
 export class MatchService {
@@ -272,5 +273,48 @@ export class MatchService {
       dto.answer,
       jdText,
     );
+  }
+
+  async analyzeAuthenticity(
+    id: string,
+    userId: string,
+    role: UserRole,
+    refresh = false,
+  ): Promise<MatchResult> {
+    const match = await this.findOne(id);
+    if (!match) {
+      throw new NotFoundException('Match result not found');
+    }
+
+    const isOwner =
+      role === UserRole.CANDIDATE
+        ? match.resume.uploadedBy.id === userId
+        : match.jobDescription.recruiter.id === userId;
+
+    if (!isOwner) {
+      throw new ForbiddenException('You do not own this match result');
+    }
+
+    if (match.reasoning.authenticity && !refresh) {
+      return match;
+    }
+
+    const signals = extractDeterministicAuthenticitySignals(
+      match.resume.extractedText,
+      match.jobDescription.rawText,
+    );
+
+    const authenticity = await this.aiService.analyzeResumeAuthenticity(
+      match.resume.extractedText,
+      match.jobDescription.rawText,
+      signals,
+    );
+
+    match.reasoning = {
+      ...match.reasoning,
+      authenticity,
+    };
+
+    return this.matchResultRepository.save(match);
   }
 }

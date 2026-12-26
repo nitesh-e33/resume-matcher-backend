@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 import { Resume } from '../../resume/entities/resume.entity';
 import { JobDescription } from '../../job-description/entities/job-description.entity';
+import type { AuthenticityAnalysis } from '../../ai/ai.service';
 
 @Entity()
 export class MatchResult {
@@ -28,6 +29,7 @@ export class MatchResult {
     strengths: string[];
     gaps: string[];
     summary: string;
+    authenticity?: AuthenticityAnalysis;
   };
 
   @CreateDateColumn()

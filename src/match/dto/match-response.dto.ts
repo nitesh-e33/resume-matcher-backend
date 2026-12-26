@@ -1,9 +1,12 @@
+import type { AuthenticityAnalysis } from '../../ai/ai.service';
+
 export class MatchResponseDto {
   id: string;
   score: number;
   strengths: string[];
   gaps: string[];
   summary: string;
+  authenticity?: AuthenticityAnalysis;
   resumeId?: string;
   resumeFilename?: string;
   jobDescriptionId?: string;
@@ -12,7 +15,12 @@ export class MatchResponseDto {
   constructor(
     id: string,
     score: number,
-    reasoning: { strengths: string[]; gaps: string[]; summary: string },
+    reasoning: {
+      strengths: string[];
+      gaps: string[];
+      summary: string;
+      authenticity?: AuthenticityAnalysis;
+    },
     resume?: { id: string; originalFilename: string },
     jobDescription?: { id: string; title: string },
   ) {
@@ -21,6 +29,9 @@ export class MatchResponseDto {
     this.strengths = reasoning.strengths;
     this.gaps = reasoning.gaps;
     this.summary = reasoning.summary;
+    if (reasoning.authenticity) {
+      this.authenticity = reasoning.authenticity;
+    }
     if (resume) {
       this.resumeId = resume.id;
       this.resumeFilename = resume.originalFilename;
