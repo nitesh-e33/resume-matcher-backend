@@ -62,6 +62,29 @@ export class MatchService {
     return jobDescription.rawText;
   }
 
+  // Public guest preview: in-memory PDF match against an open JD (nothing stored in DB or disk)
+  async previewPublicMatch(fileBuffer: Buffer, jobDescriptionId: string) {
+    const jobDescription =
+      await this.jobDescriptionService.findOnePublic(jobDescriptionId);
+    if (!jobDescription) {
+      throw new NotFoundException('Open job position not found');
+    }
+    const extractedText = await this.resumeService.extractText(fileBuffer);
+    const aiResult = await this.aiService.matchResumeToJD(
+      extractedText,
+      jobDescription.rawText,
+    );
+    return {
+      jobDescriptionId: jobDescription.id,
+      jobDescriptionTitle: jobDescription.title,
+      companyName: jobDescription.companyName,
+      score: aiResult.score,
+      strengths: aiResult.strengths,
+      gaps: aiResult.gaps,
+      summary: aiResult.summary,
+    };
+  }
+
   // Candidate: apna resume vs koi bhi JD
   async createCandidateMatch(
     dto: CreateCandidateMatchDto,

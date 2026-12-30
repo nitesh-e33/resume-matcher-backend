@@ -58,6 +58,62 @@ export class JobDescriptionService {
     });
   }
 
+  // Public careers portal: paginated open JDs (no auth required)
+  async findPublicPaginated(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    workMode?: string;
+  }): Promise<{
+    items: JobDescription[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> {
+    const page = Math.max(1, Math.floor(params.page ?? 1));
+    const limit = Math.min(24, Math.max(1, Math.floor(params.limit ?? 9)));
+    const search = params.search?.trim().toLowerCase();
+    const workMode = params.workMode?.trim().toLowerCase();
+
+    const qb = this.jobDescriptionRepository
+      .createQueryBuilder('jd')
+      .leftJoinAndSelect('jd.recruiter', 'recruiter')
+      .where('jd.isOpen = :isOpen', { isOpen: true })
+      .orderBy('jd.createdAt', 'DESC');
+
+    if (workMode && workMode !== 'all') {
+      qb.andWhere('LOWER(jd.workMode) = :workMode', { workMode });
+    }
+
+    if (search) {
+      qb.andWhere(
+        '(LOWER(jd.title) LIKE :q OR LOWER(jd.location) LIKE :q OR LOWER(jd.rawText) LIKE :q)',
+        { q: `%${search}%` },
+      );
+    }
+
+    const [items, total] = await qb
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  async findOnePublic(id: string): Promise<JobDescription | null> {
+    return this.jobDescriptionRepository.findOne({
+      where: { id, isOpen: true },
+      relations: { recruiter: true },
+    });
+  }
+
   async findOne(id: string): Promise<JobDescription | null> {
     return this.jobDescriptionRepository.findOne({
       where: { id },

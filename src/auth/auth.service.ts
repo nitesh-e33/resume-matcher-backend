@@ -2,6 +2,7 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -18,6 +19,13 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
+    // Single-company careers portal: only candidate self-registration is allowed publicly
+    if (dto.role === UserRole.RECRUITER) {
+      throw new ForbiddenException(
+        'Public recruiter registration is disabled for Khelo Tech Careers.',
+      );
+    }
+
     const existing = await this.userService.findByEmail(dto.email);
     if (existing) {
       throw new ConflictException('Email already registered');
@@ -29,8 +37,8 @@ export class AuthService {
       email: dto.email,
       passwordHash,
       fullName: dto.fullName,
-      role: dto.role,
-      companyName: dto.role === UserRole.RECRUITER ? dto.companyName : null,
+      role: UserRole.CANDIDATE,
+      companyName: null,
     });
 
     return this.generateToken(user.id, user.email, user.role);
