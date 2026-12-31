@@ -21,6 +21,8 @@ export enum ApplicationStatus {
 }
 
 export type InterviewMode = 'video' | 'phone' | 'in_person';
+export type ScorecardRecommendation = 'strong_yes' | 'yes' | 'hold' | 'no';
+export type OfferStatus = 'draft' | 'sent' | 'accepted' | 'declined';
 
 @Entity()
 @Unique(['candidate', 'jobDescription']) // ek candidate ek JD pe ek hi baar apply kare
@@ -84,6 +86,38 @@ export class Application {
 
   @Column({ type: 'text', nullable: true })
   interviewInstructions: string | null;
+
+  // Structured interview scorecard
+  @Column({ type: 'int', nullable: true })
+  scorecardTechnical: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  scorecardCommunication: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  scorecardProblemSolving: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  scorecardCultureFit: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  scorecardRecommendation: ScorecardRecommendation | null;
+
+  @Column({ type: 'text', nullable: true })
+  scorecardNotes: string | null;
+
+  // Offer & joining tracker
+  @Column({ type: 'varchar', nullable: true })
+  offerStatus: OfferStatus | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  offeredCtc: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  joiningDate: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  offerNotes: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -17,6 +17,8 @@ import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto';
 import { UpdateApplicationNotesDto } from './dto/update-application-notes.dto';
 import { ScheduleInterviewDto } from './dto/schedule-interview.dto';
+import { UpdateScorecardDto } from './dto/update-scorecard.dto';
+import { UpdateOfferDto } from './dto/update-offer.dto';
 import { ApplicationResponseDto } from './dto/application-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -94,6 +96,31 @@ export class ApplicationController {
           interviewMeetingLink: app.interviewMeetingLink,
           interviewerName: app.interviewerName,
           interviewInstructions: app.interviewInstructions,
+          scorecardTechnical: isRecruiter ? app.scorecardTechnical : undefined,
+          scorecardCommunication: isRecruiter
+            ? app.scorecardCommunication
+            : undefined,
+          scorecardProblemSolving: isRecruiter
+            ? app.scorecardProblemSolving
+            : undefined,
+          scorecardCultureFit: isRecruiter
+            ? app.scorecardCultureFit
+            : undefined,
+          scorecardRecommendation: isRecruiter
+            ? app.scorecardRecommendation
+            : undefined,
+          scorecardNotes: isRecruiter ? app.scorecardNotes : undefined,
+          // Candidates only see offer details once released (not internal drafts)
+          offerStatus:
+            isRecruiter || app.offerStatus !== 'draft'
+              ? app.offerStatus
+              : null,
+          offeredCtc:
+            isRecruiter || app.offerStatus !== 'draft' ? app.offeredCtc : null,
+          joiningDate:
+            isRecruiter || app.offerStatus !== 'draft' ? app.joiningDate : null,
+          offerNotes:
+            isRecruiter || app.offerStatus !== 'draft' ? app.offerNotes : null,
         }),
     );
   }
@@ -183,6 +210,52 @@ export class ApplicationController {
       interviewMeetingLink: app.interviewMeetingLink,
       interviewerName: app.interviewerName,
       interviewInstructions: app.interviewInstructions,
+    });
+  }
+
+  @Patch(':id/scorecard')
+  @Roles(UserRole.RECRUITER)
+  async updateScorecard(
+    @Param('id') id: string,
+    @Body() dto: UpdateScorecardDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<ApplicationResponseDto> {
+    const app = await this.applicationService.updateScorecard(
+      id,
+      dto,
+      user.sub,
+    );
+    return new ApplicationResponseDto({
+      id: app.id,
+      status: app.status,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt,
+      scorecardTechnical: app.scorecardTechnical,
+      scorecardCommunication: app.scorecardCommunication,
+      scorecardProblemSolving: app.scorecardProblemSolving,
+      scorecardCultureFit: app.scorecardCultureFit,
+      scorecardRecommendation: app.scorecardRecommendation,
+      scorecardNotes: app.scorecardNotes,
+    });
+  }
+
+  @Patch(':id/offer')
+  @Roles(UserRole.RECRUITER)
+  async updateOffer(
+    @Param('id') id: string,
+    @Body() dto: UpdateOfferDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<ApplicationResponseDto> {
+    const app = await this.applicationService.updateOffer(id, dto, user.sub);
+    return new ApplicationResponseDto({
+      id: app.id,
+      status: app.status,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt,
+      offerStatus: app.offerStatus,
+      offeredCtc: app.offeredCtc,
+      joiningDate: app.joiningDate,
+      offerNotes: app.offerNotes,
     });
   }
 

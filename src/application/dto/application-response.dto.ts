@@ -1,4 +1,8 @@
-import type { InterviewMode } from '../entities/application.entity';
+import type {
+  InterviewMode,
+  OfferStatus,
+  ScorecardRecommendation,
+} from '../entities/application.entity';
 
 export class ApplicationResponseDto {
   id: string;
@@ -27,6 +31,16 @@ export class ApplicationResponseDto {
   interviewMeetingLink?: string | null;
   interviewerName?: string | null;
   interviewInstructions?: string | null;
+  scorecardTechnical?: number | null;
+  scorecardCommunication?: number | null;
+  scorecardProblemSolving?: number | null;
+  scorecardCultureFit?: number | null;
+  scorecardRecommendation?: ScorecardRecommendation | null;
+  scorecardNotes?: string | null;
+  offerStatus?: OfferStatus | null;
+  offeredCtc?: string | null;
+  joiningDate?: string | null;
+  offerNotes?: string | null;
 
   constructor(data: {
     id: string;
@@ -50,6 +64,16 @@ export class ApplicationResponseDto {
     interviewMeetingLink?: string | null;
     interviewerName?: string | null;
     interviewInstructions?: string | null;
+    scorecardTechnical?: number | null;
+    scorecardCommunication?: number | null;
+    scorecardProblemSolving?: number | null;
+    scorecardCultureFit?: number | null;
+    scorecardRecommendation?: ScorecardRecommendation | null;
+    scorecardNotes?: string | null;
+    offerStatus?: OfferStatus | null;
+    offeredCtc?: string | null;
+    joiningDate?: string | null;
+    offerNotes?: string | null;
   }) {
     this.id = data.id;
     this.status = data.status;
@@ -97,5 +121,21 @@ export class ApplicationResponseDto {
       this.interviewerName = data.interviewerName;
     if (data.interviewInstructions !== undefined)
       this.interviewInstructions = data.interviewInstructions;
+    if (data.scorecardTechnical !== undefined)
+      this.scorecardTechnical = data.scorecardTechnical;
+    if (data.scorecardCommunication !== undefined)
+      this.scorecardCommunication = data.scorecardCommunication;
+    if (data.scorecardProblemSolving !== undefined)
+      this.scorecardProblemSolving = data.scorecardProblemSolving;
+    if (data.scorecardCultureFit !== undefined)
+      this.scorecardCultureFit = data.scorecardCultureFit;
+    if (data.scorecardRecommendation !== undefined)
+      this.scorecardRecommendation = data.scorecardRecommendation;
+    if (data.scorecardNotes !== undefined)
+      this.scorecardNotes = data.scorecardNotes;
+    if (data.offerStatus !== undefined) this.offerStatus = data.offerStatus;
+    if (data.offeredCtc !== undefined) this.offeredCtc = data.offeredCtc;
+    if (data.joiningDate !== undefined) this.joiningDate = data.joiningDate;
+    if (data.offerNotes !== undefined) this.offerNotes = data.offerNotes;
   }
 }

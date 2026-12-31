@@ -10,6 +10,8 @@ import { Repository } from 'typeorm';
 import { Application, ApplicationStatus } from './entities/application.entity';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { ScheduleInterviewDto } from './dto/schedule-interview.dto';
+import { UpdateScorecardDto } from './dto/update-scorecard.dto';
+import { UpdateOfferDto } from './dto/update-offer.dto';
 import { User } from '../user/entities/user.entity';
 import { JobDescription } from '../job-description/entities/job-description.entity';
 import { Resume } from '../resume/entities/resume.entity';
@@ -298,6 +300,72 @@ export class ApplicationService {
         title: 'Interview Update',
         message: `Your scheduled interview for ${application.jobDescription.title} has been cancelled. Our team will reach out with updates.`,
         type: 'interview_cancelled',
+        link: '/applications',
+      });
+    }
+
+    return saved;
+  }
+
+  async updateScorecard(
+    id: string,
+    dto: UpdateScorecardDto,
+    recruiterId: string,
+  ): Promise<Application> {
+    const application = await this.loadOwnedByRecruiter(id, recruiterId);
+    application.scorecardTechnical = dto.technical ?? null;
+    application.scorecardCommunication = dto.communication ?? null;
+    application.scorecardProblemSolving = dto.problemSolving ?? null;
+    application.scorecardCultureFit = dto.cultureFit ?? null;
+    application.scorecardRecommendation = dto.recommendation ?? null;
+    application.scorecardNotes = this.cleanOptional(dto.notes);
+    return this.applicationRepository.save(application);
+  }
+
+  async updateOffer(
+    id: string,
+    dto: UpdateOfferDto,
+    recruiterId: string,
+  ): Promise<Application> {
+    const application = await this.loadOwnedByRecruiter(id, recruiterId);
+    const prevOfferStatus = application.offerStatus;
+
+    application.offerStatus = dto.offerStatus ?? null;
+    application.offeredCtc = this.cleanOptional(dto.offeredCtc);
+    application.joiningDate = this.cleanOptional(dto.joiningDate);
+    application.offerNotes = this.cleanOptional(dto.offerNotes);
+
+    if (
+      dto.moveToHiredStage &&
+      (dto.offerStatus === 'accepted' || dto.offerStatus === 'sent')
+    ) {
+      application.status = ApplicationStatus.HIRED;
+    }
+
+    const saved = await this.applicationRepository.save(application);
+
+    if (
+      application.candidate?.id &&
+      dto.offerStatus &&
+      dto.offerStatus !== prevOfferStatus &&
+      dto.offerStatus !== 'draft'
+    ) {
+      const title =
+        dto.offerStatus === 'sent'
+          ? 'Job Offer Extended'
+          : dto.offerStatus === 'accepted'
+            ? 'Offer Accepted'
+            : 'Offer Update';
+      const message =
+        dto.offerStatus === 'sent'
+          ? `Congratulations! An offer has been extended for ${application.jobDescription.title}. View details in My Applications.`
+          : dto.offerStatus === 'accepted'
+            ? `Your offer acceptance for ${application.jobDescription.title} has been recorded.`
+            : `Your offer status for ${application.jobDescription.title} has been updated to "${dto.offerStatus}".`;
+      await this.notificationService.createForUser(application.candidate.id, {
+        title,
+        message,
+        type: 'offer_updated',
         link: '/applications',
       });
     }
