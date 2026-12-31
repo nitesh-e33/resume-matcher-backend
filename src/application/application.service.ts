@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Application, ApplicationStatus } from './entities/application.entity';
 import { CreateApplicationDto } from './dto/create-application.dto';
+import { CreateManualApplicationDto } from './dto/create-manual-application.dto';
 import { ScheduleInterviewDto } from './dto/schedule-interview.dto';
 import { UpdateScorecardDto } from './dto/update-scorecard.dto';
 import { UpdateOfferDto } from './dto/update-offer.dto';
@@ -18,6 +19,7 @@ import { Resume } from '../resume/entities/resume.entity';
 import { NotificationService } from '../notification/notification.service';
 import { MatchService } from '../match/match.service';
 import { MatchResult } from '../match/entities/match-result.entity';
+import { ResumeService } from '../resume/resume.service';
 
 @Injectable()
 export class ApplicationService {
@@ -30,6 +32,7 @@ export class ApplicationService {
     private userRepository: Repository<User>,
     private notificationService: NotificationService,
     private matchService: MatchService,
+    private resumeService: ResumeService,
   ) {}
 
   private sanitizeHttpUrl(raw?: string | null): string | null {
@@ -108,6 +111,73 @@ export class ApplicationService {
     }
 
     return saved;
+  }
+
+  async addManualApplicant(
+    dto: CreateManualApplicationDto,
+    recruiterId: string,
+  ): Promise<Application> {
+    const jobDescription = await this.jobDescriptionRepository.findOne({
+      where: { id: dto.jobDescriptionId },
+      relations: { recruiter: true },
+    });
+    if (!jobDescription) {
+      throw new NotFoundException('Job description not found');
+    }
+    if (jobDescription.recruiter.id !== recruiterId) {
+      throw new ForbiddenException('You do not own this job description');
+    }
+
+    const resume = await this.resumeService.findOne(dto.resumeId);
+    if (!resume) {
+      throw new NotFoundException('Resume not found');
+    }
+    const isOwnUpload = resume.uploadedBy.id === recruiterId;
+    if (!isOwnUpload) {
+      const canAccess = await this.resumeService.canRecruiterAccessResume(
+        resume.id,
+        recruiterId,
+      );
+      if (!canAccess) {
+        throw new ForbiddenException('You do not have access to this resume');
+      }
+    }
+
+    const existing = await this.applicationRepository.findOne({
+      where: {
+        jobDescription: { id: dto.jobDescriptionId },
+        resume: { id: dto.resumeId },
+      },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'This resume is already added to this job pipeline',
+      );
+    }
+
+    const application = this.applicationRepository.create({
+      candidate: null,
+      externalCandidateName: dto.candidateName.trim(),
+      externalCandidateEmail: this.cleanOptional(
+        dto.candidateEmail?.toLowerCase(),
+      ),
+      source: dto.source ?? 'recruiter_added',
+      jobDescription,
+      resume,
+      matchResult: dto.matchResultId
+        ? ({ id: dto.matchResultId } as MatchResult)
+        : null,
+      status: ApplicationStatus.APPLIED,
+      recruiterNotes: this.cleanOptional(dto.notes),
+      phone: this.cleanOptional(dto.phone),
+      noticePeriod: this.cleanOptional(dto.noticePeriod),
+      currentCtc: this.cleanOptional(dto.currentCtc),
+      expectedCtc: this.cleanOptional(dto.expectedCtc),
+      portfolioUrl: this.sanitizeHttpUrl(dto.portfolioUrl),
+    });
+
+    const saved = await this.applicationRepository.save(application);
+    return (await this.findOne(saved.id)) ?? saved;
   }
 
   // Candidate: apne saare applications
@@ -378,7 +448,7 @@ export class ApplicationService {
     if (!application) {
       throw new NotFoundException('Application not found');
     }
-    if (application.candidate.id !== candidateId) {
+    if (!application.candidate || application.candidate.id !== candidateId) {
       throw new ForbiddenException('You do not own this application');
     }
     await this.applicationRepository.remove(application);

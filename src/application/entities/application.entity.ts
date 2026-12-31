@@ -23,6 +23,7 @@ export enum ApplicationStatus {
 export type InterviewMode = 'video' | 'phone' | 'in_person';
 export type ScorecardRecommendation = 'strong_yes' | 'yes' | 'hold' | 'no';
 export type OfferStatus = 'draft' | 'sent' | 'accepted' | 'declined';
+export type ApplicationSource = 'portal' | 'referral' | 'recruiter_added';
 
 @Entity()
 @Unique(['candidate', 'jobDescription']) // ek candidate ek JD pe ek hi baar apply kare
@@ -30,8 +31,18 @@ export class Application {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
-  candidate: User;
+  @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: true })
+  candidate: User | null;
+
+  // For HR-added / referral candidates who did not self-register on the portal
+  @Column({ type: 'varchar', nullable: true })
+  externalCandidateName: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  externalCandidateEmail: string | null;
+
+  @Column({ type: 'varchar', default: 'portal' })
+  source: ApplicationSource;
 
   @ManyToOne(() => JobDescription, { onDelete: 'CASCADE' })
   jobDescription: JobDescription;

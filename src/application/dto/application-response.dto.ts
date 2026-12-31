@@ -1,4 +1,5 @@
 import type {
+  ApplicationSource,
   InterviewMode,
   OfferStatus,
   ScorecardRecommendation,
@@ -12,6 +13,7 @@ export class ApplicationResponseDto {
   candidateId?: string;
   candidateName?: string;
   candidateEmail?: string;
+  applicationSource?: ApplicationSource;
   jobDescriptionId?: string;
   jobDescriptionTitle?: string;
   companyName?: string | null;
@@ -47,7 +49,10 @@ export class ApplicationResponseDto {
     status: string;
     createdAt: Date;
     updatedAt: Date;
-    candidate?: { id: string; fullName: string; email?: string };
+    candidate?: { id: string; fullName: string; email?: string } | null;
+    externalCandidateName?: string | null;
+    externalCandidateEmail?: string | null;
+    applicationSource?: ApplicationSource;
     jobDescription?: { id: string; title: string; companyName: string | null };
     resume?: { id: string; originalFilename: string };
     matchResult?: { id?: string; score: number } | null;
@@ -85,6 +90,14 @@ export class ApplicationResponseDto {
       if (data.includeCandidateEmail && data.candidate.email) {
         this.candidateEmail = data.candidate.email;
       }
+    } else if (data.externalCandidateName) {
+      this.candidateName = data.externalCandidateName;
+      if (data.includeCandidateEmail && data.externalCandidateEmail) {
+        this.candidateEmail = data.externalCandidateEmail;
+      }
+    }
+    if (data.applicationSource) {
+      this.applicationSource = data.applicationSource;
     }
     if (data.jobDescription) {
       this.jobDescriptionId = data.jobDescription.id;

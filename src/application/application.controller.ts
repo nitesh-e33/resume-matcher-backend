@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApplicationService } from './application.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
+import { CreateManualApplicationDto } from './dto/create-manual-application.dto';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto';
 import { UpdateApplicationNotesDto } from './dto/update-application-notes.dto';
 import { ScheduleInterviewDto } from './dto/schedule-interview.dto';
@@ -49,6 +50,35 @@ export class ApplicationController {
     });
   }
 
+  @Post('manual')
+  @Roles(UserRole.RECRUITER)
+  async addManualApplicant(
+    @Body() dto: CreateManualApplicationDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<ApplicationResponseDto> {
+    const app = await this.applicationService.addManualApplicant(dto, user.sub);
+    return new ApplicationResponseDto({
+      id: app.id,
+      status: app.status,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt,
+      candidate: app.candidate,
+      externalCandidateName: app.externalCandidateName,
+      externalCandidateEmail: app.externalCandidateEmail,
+      applicationSource: app.source,
+      includeCandidateEmail: true,
+      jobDescription: app.jobDescription,
+      resume: app.resume,
+      matchResult: app.matchResult,
+      recruiterNotes: app.recruiterNotes,
+      phone: app.phone,
+      noticePeriod: app.noticePeriod,
+      currentCtc: app.currentCtc,
+      expectedCtc: app.expectedCtc,
+      portfolioUrl: app.portfolioUrl,
+    });
+  }
+
   // Candidate: /applications  → apni applications
   // Recruiter: /applications?jobDescriptionId=xxx → us JD ke applicants
   @Get()
@@ -80,6 +110,9 @@ export class ApplicationController {
           createdAt: app.createdAt,
           updatedAt: app.updatedAt,
           candidate: app.candidate,
+          externalCandidateName: app.externalCandidateName,
+          externalCandidateEmail: app.externalCandidateEmail,
+          applicationSource: app.source,
           includeCandidateEmail: isRecruiter,
           jobDescription: app.jobDescription,
           resume: app.resume,
