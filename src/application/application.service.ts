@@ -12,6 +12,8 @@ import { User } from '../user/entities/user.entity';
 import { JobDescription } from '../job-description/entities/job-description.entity';
 import { Resume } from '../resume/entities/resume.entity';
 import { NotificationService } from '../notification/notification.service';
+import { MatchService } from '../match/match.service';
+import { MatchResult } from '../match/entities/match-result.entity';
 
 @Injectable()
 export class ApplicationService {
@@ -23,6 +25,7 @@ export class ApplicationService {
     @InjectRepository(User)
     private userRepository: Repository<User>,
     private notificationService: NotificationService,
+    private matchService: MatchService,
   ) {}
 
   async apply(
@@ -172,6 +175,26 @@ export class ApplicationService {
     const application = await this.loadOwnedByRecruiter(id, recruiterId);
     application.recruiterNotes = notes;
     return this.applicationRepository.save(application);
+  }
+
+  async matchApplication(
+    id: string,
+    recruiterId: string,
+  ): Promise<MatchResult> {
+    const application = await this.loadOwnedByRecruiter(id, recruiterId);
+    if (!application.resume) {
+      throw new NotFoundException('Resume not found for this application');
+    }
+
+    const matchResult = await this.matchService.runMatch(
+      application.resume,
+      application.jobDescription,
+    );
+
+    application.matchResult = matchResult;
+    await this.applicationRepository.save(application);
+
+    return matchResult;
   }
 
   async withdraw(id: string, candidateId: string): Promise<void> {

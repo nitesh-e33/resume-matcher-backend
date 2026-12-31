@@ -159,7 +159,7 @@ export class MatchService {
     return results.sort((a, b) => b.score - a.score);
   }
 
-  private async runMatch(
+  async runMatch(
     resume: Resume,
     jobDescription: JobDescription,
   ): Promise<MatchResult> {

@@ -24,6 +24,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/strategies/jwt.strategy';
 import { UserRole } from '../user/entities/user.entity';
 import { Application } from './entities/application.entity';
+import { MatchResponseDto } from '../match/dto/match-response.dto';
 
 @Controller('applications')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -123,6 +124,22 @@ export class ApplicationController {
       updatedAt: app.updatedAt,
       recruiterNotes: app.recruiterNotes,
     });
+  }
+
+  @Post(':id/match')
+  @Roles(UserRole.RECRUITER)
+  async matchApplication(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<MatchResponseDto> {
+    const result = await this.applicationService.matchApplication(id, user.sub);
+    return new MatchResponseDto(
+      result.id,
+      result.score,
+      result.reasoning,
+      result.resume,
+      result.jobDescription,
+    );
   }
 
   @Delete(':id')

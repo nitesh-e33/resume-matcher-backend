@@ -6,11 +6,13 @@ import { User } from '../user/entities/user.entity';
 import { ApplicationService } from './application.service';
 import { ApplicationController } from './application.controller';
 import { NotificationModule } from '../notification/notification.module';
+import { MatchModule } from '../match/match.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Application, JobDescription, User]),
     NotificationModule,
+    MatchModule,
   ],
   controllers: [ApplicationController],
   providers: [ApplicationService],

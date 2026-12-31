@@ -10,6 +10,7 @@ export class ApplicationResponseDto {
   companyName?: string | null;
   resumeId?: string;
   resumeFilename?: string;
+  matchResultId?: string;
   matchScore?: number;
   recruiterNotes?: string | null;
 
@@ -21,7 +22,7 @@ export class ApplicationResponseDto {
     candidate?: { id: string; fullName: string };
     jobDescription?: { id: string; title: string; companyName: string | null };
     resume?: { id: string; originalFilename: string };
-    matchResult?: { score: number } | null;
+    matchResult?: { id?: string; score: number } | null;
     recruiterNotes?: string | null;
   }) {
     this.id = data.id;
@@ -42,6 +43,9 @@ export class ApplicationResponseDto {
       this.resumeFilename = data.resume.originalFilename;
     }
     if (data.matchResult) {
+      if (data.matchResult.id) {
+        this.matchResultId = data.matchResult.id;
+      }
       this.matchScore = data.matchResult.score;
     }
     if (data.recruiterNotes !== undefined) {
