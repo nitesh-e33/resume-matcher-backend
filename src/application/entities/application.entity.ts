@@ -20,6 +20,8 @@ export enum ApplicationStatus {
   HIRED = 'hired',
 }
 
+export type InterviewMode = 'video' | 'phone' | 'in_person';
+
 @Entity()
 @Unique(['candidate', 'jobDescription']) // ek candidate ek JD pe ek hi baar apply kare
 export class Application {
@@ -47,6 +49,41 @@ export class Application {
 
   @Column({ type: 'text', nullable: true })
   recruiterNotes: string | null;
+
+  // Candidate-provided HR screening details
+  @Column({ type: 'varchar', nullable: true })
+  phone: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  noticePeriod: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  currentCtc: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  expectedCtc: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  portfolioUrl: string | null;
+
+  // Scheduled interview details
+  @Column({ type: 'timestamptz', nullable: true })
+  interviewScheduledAt: Date | null;
+
+  @Column({ type: 'int', nullable: true })
+  interviewDurationMinutes: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  interviewMode: InterviewMode | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  interviewMeetingLink: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  interviewerName: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  interviewInstructions: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

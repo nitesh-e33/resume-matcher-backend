@@ -3,11 +3,13 @@ import {
   NotFoundException,
   ForbiddenException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Application, ApplicationStatus } from './entities/application.entity';
 import { CreateApplicationDto } from './dto/create-application.dto';
+import { ScheduleInterviewDto } from './dto/schedule-interview.dto';
 import { User } from '../user/entities/user.entity';
 import { JobDescription } from '../job-description/entities/job-description.entity';
 import { Resume } from '../resume/entities/resume.entity';
@@ -27,6 +29,26 @@ export class ApplicationService {
     private notificationService: NotificationService,
     private matchService: MatchService,
   ) {}
+
+  private sanitizeHttpUrl(raw?: string | null): string | null {
+    const trimmed = raw?.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new BadRequestException('URL must start with http:// or https://');
+      }
+      return parsed.toString();
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException('Please enter a valid URL starting with https://');
+    }
+  }
+
+  private cleanOptional(value?: string | null): string | null {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : null;
+  }
 
   async apply(
     dto: CreateApplicationDto,
@@ -62,6 +84,11 @@ export class ApplicationService {
       resume: { id: dto.resumeId } as Resume,
       matchResult: dto.matchResultId ? { id: dto.matchResultId } : null,
       status: ApplicationStatus.APPLIED,
+      phone: this.cleanOptional(dto.phone),
+      noticePeriod: this.cleanOptional(dto.noticePeriod),
+      currentCtc: this.cleanOptional(dto.currentCtc),
+      expectedCtc: this.cleanOptional(dto.expectedCtc),
+      portfolioUrl: this.sanitizeHttpUrl(dto.portfolioUrl),
     });
 
     const saved = await this.applicationRepository.save(application);
@@ -195,6 +222,87 @@ export class ApplicationService {
     await this.applicationRepository.save(application);
 
     return matchResult;
+  }
+
+  async scheduleInterview(
+    id: string,
+    dto: ScheduleInterviewDto,
+    recruiterId: string,
+  ): Promise<Application> {
+    const application = await this.loadOwnedByRecruiter(id, recruiterId);
+
+    const scheduledDate = new Date(dto.scheduledAt);
+    if (Number.isNaN(scheduledDate.getTime())) {
+      throw new BadRequestException('Invalid interview date/time');
+    }
+
+    const meetingLink = this.sanitizeHttpUrl(dto.meetingLink);
+
+    application.interviewScheduledAt = scheduledDate;
+    application.interviewDurationMinutes = dto.durationMinutes;
+    application.interviewMode = dto.mode;
+    application.interviewMeetingLink = meetingLink;
+    application.interviewerName = this.cleanOptional(dto.interviewerName);
+    application.interviewInstructions = this.cleanOptional(dto.instructions);
+
+    const shouldMoveStage = dto.moveToInterviewStage !== false;
+    if (
+      shouldMoveStage &&
+      (application.status === ApplicationStatus.APPLIED ||
+        application.status === ApplicationStatus.SHORTLISTED)
+    ) {
+      application.status = ApplicationStatus.INTERVIEW;
+    }
+
+    const saved = await this.applicationRepository.save(application);
+
+    if (application.candidate?.id) {
+      const modeLabel =
+        dto.mode === 'video'
+          ? 'Video Call'
+          : dto.mode === 'phone'
+            ? 'Phone Call'
+            : 'In-person';
+      const formattedTime = scheduledDate.toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      });
+      await this.notificationService.createForUser(application.candidate.id, {
+        title: 'Interview Scheduled',
+        message: `Your ${modeLabel} interview for ${application.jobDescription.title} is scheduled for ${formattedTime} IST.`,
+        type: 'interview_scheduled',
+        link: '/applications',
+      });
+    }
+
+    return saved;
+  }
+
+  async cancelInterview(id: string, recruiterId: string): Promise<Application> {
+    const application = await this.loadOwnedByRecruiter(id, recruiterId);
+    application.interviewScheduledAt = null;
+    application.interviewDurationMinutes = null;
+    application.interviewMode = null;
+    application.interviewMeetingLink = null;
+    application.interviewerName = null;
+    application.interviewInstructions = null;
+
+    const saved = await this.applicationRepository.save(application);
+
+    if (application.candidate?.id) {
+      await this.notificationService.createForUser(application.candidate.id, {
+        title: 'Interview Update',
+        message: `Your scheduled interview for ${application.jobDescription.title} has been cancelled. Our team will reach out with updates.`,
+        type: 'interview_cancelled',
+        link: '/applications',
+      });
+    }
+
+    return saved;
   }
 
   async withdraw(id: string, candidateId: string): Promise<void> {

@@ -1,3 +1,5 @@
+import type { InterviewMode } from '../entities/application.entity';
+
 export class ApplicationResponseDto {
   id: string;
   status: string;
@@ -5,6 +7,7 @@ export class ApplicationResponseDto {
   updatedAt: Date;
   candidateId?: string;
   candidateName?: string;
+  candidateEmail?: string;
   jobDescriptionId?: string;
   jobDescriptionTitle?: string;
   companyName?: string | null;
@@ -13,17 +16,40 @@ export class ApplicationResponseDto {
   matchResultId?: string;
   matchScore?: number;
   recruiterNotes?: string | null;
+  phone?: string | null;
+  noticePeriod?: string | null;
+  currentCtc?: string | null;
+  expectedCtc?: string | null;
+  portfolioUrl?: string | null;
+  interviewScheduledAt?: Date | null;
+  interviewDurationMinutes?: number | null;
+  interviewMode?: InterviewMode | null;
+  interviewMeetingLink?: string | null;
+  interviewerName?: string | null;
+  interviewInstructions?: string | null;
 
   constructor(data: {
     id: string;
     status: string;
     createdAt: Date;
     updatedAt: Date;
-    candidate?: { id: string; fullName: string };
+    candidate?: { id: string; fullName: string; email?: string };
     jobDescription?: { id: string; title: string; companyName: string | null };
     resume?: { id: string; originalFilename: string };
     matchResult?: { id?: string; score: number } | null;
     recruiterNotes?: string | null;
+    includeCandidateEmail?: boolean;
+    phone?: string | null;
+    noticePeriod?: string | null;
+    currentCtc?: string | null;
+    expectedCtc?: string | null;
+    portfolioUrl?: string | null;
+    interviewScheduledAt?: Date | null;
+    interviewDurationMinutes?: number | null;
+    interviewMode?: InterviewMode | null;
+    interviewMeetingLink?: string | null;
+    interviewerName?: string | null;
+    interviewInstructions?: string | null;
   }) {
     this.id = data.id;
     this.status = data.status;
@@ -32,6 +58,9 @@ export class ApplicationResponseDto {
     if (data.candidate) {
       this.candidateId = data.candidate.id;
       this.candidateName = data.candidate.fullName;
+      if (data.includeCandidateEmail && data.candidate.email) {
+        this.candidateEmail = data.candidate.email;
+      }
     }
     if (data.jobDescription) {
       this.jobDescriptionId = data.jobDescription.id;
@@ -51,5 +80,22 @@ export class ApplicationResponseDto {
     if (data.recruiterNotes !== undefined) {
       this.recruiterNotes = data.recruiterNotes;
     }
+    if (data.phone !== undefined) this.phone = data.phone;
+    if (data.noticePeriod !== undefined) this.noticePeriod = data.noticePeriod;
+    if (data.currentCtc !== undefined) this.currentCtc = data.currentCtc;
+    if (data.expectedCtc !== undefined) this.expectedCtc = data.expectedCtc;
+    if (data.portfolioUrl !== undefined) this.portfolioUrl = data.portfolioUrl;
+    if (data.interviewScheduledAt !== undefined)
+      this.interviewScheduledAt = data.interviewScheduledAt;
+    if (data.interviewDurationMinutes !== undefined)
+      this.interviewDurationMinutes = data.interviewDurationMinutes;
+    if (data.interviewMode !== undefined)
+      this.interviewMode = data.interviewMode;
+    if (data.interviewMeetingLink !== undefined)
+      this.interviewMeetingLink = data.interviewMeetingLink;
+    if (data.interviewerName !== undefined)
+      this.interviewerName = data.interviewerName;
+    if (data.interviewInstructions !== undefined)
+      this.interviewInstructions = data.interviewInstructions;
   }
 }

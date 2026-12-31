@@ -16,6 +16,7 @@ import { ApplicationService } from './application.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto';
 import { UpdateApplicationNotesDto } from './dto/update-application-notes.dto';
+import { ScheduleInterviewDto } from './dto/schedule-interview.dto';
 import { ApplicationResponseDto } from './dto/application-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -77,10 +78,22 @@ export class ApplicationController {
           createdAt: app.createdAt,
           updatedAt: app.updatedAt,
           candidate: app.candidate,
+          includeCandidateEmail: isRecruiter,
           jobDescription: app.jobDescription,
           resume: app.resume,
           matchResult: app.matchResult,
           recruiterNotes: isRecruiter ? app.recruiterNotes : undefined,
+          phone: app.phone,
+          noticePeriod: app.noticePeriod,
+          currentCtc: app.currentCtc,
+          expectedCtc: app.expectedCtc,
+          portfolioUrl: app.portfolioUrl,
+          interviewScheduledAt: app.interviewScheduledAt,
+          interviewDurationMinutes: app.interviewDurationMinutes,
+          interviewMode: app.interviewMode,
+          interviewMeetingLink: app.interviewMeetingLink,
+          interviewerName: app.interviewerName,
+          interviewInstructions: app.interviewInstructions,
         }),
     );
   }
@@ -123,6 +136,53 @@ export class ApplicationController {
       createdAt: app.createdAt,
       updatedAt: app.updatedAt,
       recruiterNotes: app.recruiterNotes,
+    });
+  }
+
+  @Patch(':id/interview')
+  @Roles(UserRole.RECRUITER)
+  async scheduleInterview(
+    @Param('id') id: string,
+    @Body() dto: ScheduleInterviewDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<ApplicationResponseDto> {
+    const app = await this.applicationService.scheduleInterview(
+      id,
+      dto,
+      user.sub,
+    );
+    return new ApplicationResponseDto({
+      id: app.id,
+      status: app.status,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt,
+      interviewScheduledAt: app.interviewScheduledAt,
+      interviewDurationMinutes: app.interviewDurationMinutes,
+      interviewMode: app.interviewMode,
+      interviewMeetingLink: app.interviewMeetingLink,
+      interviewerName: app.interviewerName,
+      interviewInstructions: app.interviewInstructions,
+    });
+  }
+
+  @Delete(':id/interview')
+  @Roles(UserRole.RECRUITER)
+  async cancelInterview(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<ApplicationResponseDto> {
+    const app = await this.applicationService.cancelInterview(id, user.sub);
+    return new ApplicationResponseDto({
+      id: app.id,
+      status: app.status,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt,
+      interviewScheduledAt: app.interviewScheduledAt,
+      interviewDurationMinutes: app.interviewDurationMinutes,
+      interviewMode: app.interviewMode,
+      interviewMeetingLink: app.interviewMeetingLink,
+      interviewerName: app.interviewerName,
+      interviewInstructions: app.interviewInstructions,
     });
   }
 
